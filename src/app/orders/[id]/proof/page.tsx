@@ -4,14 +4,14 @@ import { isMono } from "@/lib/artwork";
 import { getContent } from "@/lib/cms";
 import { STATEMENTS } from "@/lib/content";
 import { isUuid } from "@/lib/http";
-import { approvalOf, catalog, getOrder, proofsOf } from "@/lib/orders";
+import { approvalOf, catalog, findOrder, proofsOf } from "@/lib/orders";
 import { PASS_SCORE } from "@/lib/preflight";
 import { getUser, getStaff } from "@/lib/session";
 import { can } from "@/lib/roles";
 import { CREST_LABEL, FONT_LABEL, PATTERN_LABEL, TECHNIQUE_LABEL, printed, rupiah, tanggal, waktu } from "@/lib/types";
 
 type Props = { params: Promise<{ id: string }> };
-const load = async (id: string) => (isUuid(id) ? getOrder(id).catch(() => null) : null);
+const load = async (id: string) => (isUuid(id) ? findOrder(id) : null);
 /** Judul halaman menjadi nama berkas PDF. */
 export async function generateMetadata({ params }: Props) {
   const o = await load((await params).id);

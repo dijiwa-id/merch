@@ -36,6 +36,17 @@ docker compose ps          # app harus "healthy"
 - Cadangan: `docker compose exec db pg_dump -U dijiwa dijiwa > cadangan.sql`, ditambah volume `files` (unggahan dan kunci enkripsi).
 - Catatan galat: `docker compose logs -f app`.
 
+## Simulasi VPS di komputer sendiri
+
+Butuh Docker Desktop yang menyala. Susunannya sama dengan VPS (Caddy, aplikasi, PostgreSQL), dibatasi setara 2 vCPU dan RAM 2 GB, dengan data dan kata sandi terpisah (`compose.local.env`).
+
+```bash
+npm run sim         # bangun dan nyalakan di http://localhost:8090
+OPS_PASSWORD=ops-simulasi-lokal ADMIN_PASSWORD=admin-simulasi-lokal node scripts/e2e.mjs http://localhost:8090
+docker stats        # pemakaian CPU dan memori
+npm run sim:stop    # matikan dan hapus data simulasinya
+```
+
 ## Menguji
 
 ```bash

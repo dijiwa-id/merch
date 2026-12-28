@@ -44,6 +44,8 @@ export async function getOrder(id: string, t: Tx = { query }, cat?: Catalog) {
   if (!row) throw new HttpError(404, "Pesanan tidak ditemukan.");
   return hydrate(row, (cat ?? (await catalog(t))).skus);
 }
+/** Untuk halaman: `null` bila pesanannya tidak ada. Gangguan database tetap menjadi galat, bukan "tidak ditemukan". */
+export const findOrder = (id: string) => getOrder(id).catch((e) => { if (e instanceof HttpError) return null; throw e; });
 export async function listOrders(where: { userId: string } | { statuses: Status[] } | { id: string }) {
   const { skus } = await catalog();
   const rows = "userId" in where

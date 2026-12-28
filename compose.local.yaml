@@ -1,0 +1,18 @@
+# Simulasi produksi di komputer sendiri: susunan sama dengan VPS (compose.yaml), dibatasi setara 2 vCPU dan RAM 2 GB.
+#   npm run sim          menyalakan di http://localhost:8090
+#   npm run sim:stop     mematikan dan menghapus data simulasinya
+# Tidak membaca .env dan tidak menyentuh ./data.
+name: dijiwa-merch-sim
+services:
+  app:
+    env_file: !override [compose.local.env]
+    cpus: 1.5
+    mem_limit: 1g
+    memswap_limit: 1g
+  db:
+    cpus: 0.5
+    mem_limit: 512m
+    memswap_limit: 512m
+  web:
+    ports: !override ["127.0.0.1:8090:8090"]
+    mem_limit: 128m

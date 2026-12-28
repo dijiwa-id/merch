@@ -7,7 +7,7 @@ import { getContent } from "@/lib/cms";
 import { query } from "@/lib/db";
 import { isUuid } from "@/lib/http";
 import { cancelCost } from "@/lib/legal";
-import { approvalOf, eventsOf, getOrder, proofsOf, receiptOf } from "@/lib/orders";
+import { approvalOf, eventsOf, findOrder, proofsOf, receiptOf } from "@/lib/orders";
 import { syncPayments, type Payment } from "@/lib/payments";
 import { getUser, getStaff } from "@/lib/session";
 import { testimonialOf } from "@/lib/testimonials";
@@ -22,7 +22,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   // Halaman ini memakai menu pelanggan; tim punya halaman detailnya sendiri.
   if (await getStaff()) redirect(`/ops/orders/${id}`);
   await syncPayments({ orderId: id });
-  const o = await getOrder(id).catch(() => notFound());
+  const o = (await findOrder(id)) ?? notFound();
   const [user, events, proofs, payments] = await Promise.all([getUser(), eventsOf(id), proofsOf(id), query<Payment>("SELECT * FROM payments WHERE order_id=$1 AND status='PAID' ORDER BY paid_at", [id])]);
   const owner = user?.id === o.user_id;
   if (isEditable(o.status) && !owner) notFound();

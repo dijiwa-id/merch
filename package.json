@@ -32,6 +32,8 @@
     "build": "next build",
     "start": "next start",
     "preview": "next build && PAYMENT_SIMULATE=1 next start",
+    "sim": "docker compose --env-file compose.local.env -f compose.yaml -f compose.local.yaml up -d --build --wait",
+    "sim:stop": "docker compose --env-file compose.local.env -f compose.yaml -f compose.local.yaml down -v",
     "test": "tsc && node --import tsx --test --test-concurrency=1 src/lib/*.test.ts"
   }
 }
