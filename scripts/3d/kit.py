@@ -267,7 +267,8 @@ def keyring(center, R, mat="steel", normal=(0, 1, 0)):
     return sweep(pts, [tuple(p) for p in rect(0.17, 0.15, 0.05, 3)], mat, side=lambda i, t: nn)
 
 
-def chain(path, mat="steel", link=0.62, r=0.06):
+def chain(path, mat="steel", link=0.62, r=0.06, roll=lambda f: 0.0):
+    """roll(0..1): degrees the links are turned about the path, 90 to hook onto a ring lying in the default plane."""
     pts = resample(path, link * 0.66)
     obs = []
     for i, p in enumerate(pts):
@@ -276,6 +277,8 @@ def chain(path, mat="steel", link=0.62, r=0.06):
         s = s.normalized() if s.length > 0.05 else V((1, 0, 0))
         if i % 2:
             s = t.cross(s).normalized()
+        a = math.radians(roll(i / max(1, len(pts) - 1)))
+        s = s * math.cos(a) + t.cross(s) * math.sin(a)
         loop = []
         for k in range(20):
             a = 2 * math.pi * k / 20

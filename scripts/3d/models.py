@@ -225,13 +225,13 @@ def clicker():
         y += d
     move(plate(rect(2.5, 2.5, 0.2), 0.1, "groove", 0.02), (0, 0, 4.6), (90, 0, 0))
     # Switch housing and stem.
-    move(block(2.2, 2.2, 0.55, 0.15, "clear", 0.08), (0, 0, 4.85), (90, 0, 0))
+    move(block(2.2, 2.2, 0.55, 0.15, "frost", 0.08), (0, 0, 4.85), (90, 0, 0))
     move(block(1.55, 1.55, 0.5, 0.12, "frost", 0.08), (0, 0, 5.3), (90, 0, 0))
     for s in (-1, 1):
         move(block(0.2, 1.1, 0.5, 0.05, "steel", 0.03), (s * 0.95, 0, 4.95), (90, 0, 0))
     # Keycap: tapered walnut skirt with a maple top.
-    def frustum(w0, w1, z0, z1, mat, r, top=0.0):
-        lay = [(w0 - 0.12, z0), (w0, z0 + 0.08)] + [(w0 + (w1 - w0) * k / 4, z0 + 0.08 + (z1 - z0 - 0.08 - top) * k / 4) for k in range(1, 5)]
+    def frustum(w0, w1, z0, z1, mat, r, top=0.0, lip=0.12):
+        lay = [(w0 - lip, z0), (w0, z0 + 0.08)] + [(w0 + (w1 - w0) * k / 4, z0 + 0.08 + (z1 - z0 - 0.08 - top) * k / 4) for k in range(1, 5)]
         lay += [(w1 - top * (1 - cos(a)) * 2, z1 - top + top * sin(a)) for a in (pi / 2 * k / 5 for k in range(1, 6))] if top else []
         verts, faces = [], []
         for w, z in lay:
@@ -243,12 +243,19 @@ def clicker():
         return mesh("cap", verts, faces, mat, angle=34)
 
     frustum(3.5, 3.12, 5.35, 6.35, "walnut", 0.42)
-    frustum(3.12, 2.86, 6.35, 6.85, "maple", 0.42, 0.2)
-    # Eyelet, chain and ring at the upper left.
-    ring((-2.35, 0.3, 4.15), 0.42, 0.09, "steel", (0.2, 1, 0.3))
-    path = spline([(-2.65, 0.3, 4.1), (-3.3, 0.1, 3.4), (-3.75, -0.1, 2.4), (-3.95, -0.3, 1.45)], 10)
-    chain(path, link=0.72, r=0.075)
-    keyring((-4.75, -0.7, 0.16), 1.55, normal=(0.12, 0.10, 1))
+    frustum(3.12, 3.02, 6.35, 6.85, "maple", 0.42, 0.16, 0.0)
+    # Screw eye in the side, a chain hooked into it, a jump ring, and the split ring resting on the table.
+    zr, link = 3.6, 0.72
+    move(lathe(rounded([(0, 0, 0), (0.3, 0, 0.02), (0.3, 0.07, 0.03), (0.13, 0.12, 0.03), (0.1, 0.22, 0.01), (0, 0.22, 0)], 4), "steel", 32), (-2.3, 0, zr), (0, -90, 0))
+    ring((-2.82, 0, zr), 0.34, 0.075, "steel", (0, 1, 0))
+    path = spline([(-2.82, 0, zr - 0.53), (-2.84, -0.04, 2.1), (-2.92, -0.14, 1.15), (-3.15, -0.42, 0.45), (-3.6, -0.85, 0.24), (-4.0, -1.2, 0.3)], 12)
+    chain(path, link=link, r=0.075, roll=lambda f: 90 + 45 * min(1, f * 1.3))
+    pts = resample(path, link * 0.66)
+    g = pts[-1] - pts[-2]
+    g = V((g.x, g.y, 0)).normalized()
+    joint = V((pts[-1].x, pts[-1].y, 0.49)) + g * 0.49
+    ring(joint, 0.42, 0.07, "steel", g.cross(V((0, 0, 1))), 40, 10)
+    keyring(V((joint.x, joint.y, 0.265)) + g * 1.65, 1.55, normal=(g.x * 0.061, g.y * 0.061, 1))
     p = flat_print(rect(3.6, 3.6, 0), -1.915, 3.6, 3.6)
     move(p, (0, 0, 2.3))
     return 1.2
@@ -716,7 +723,7 @@ def neckpillow():
         rad = th * math.sqrt(max(0, 1 - (1 - min(1, e)) ** 2)) * (1 + 0.05 * sin(a))
         return a, c, rad
 
-    n, m = 190, 72
+    n, m = 240, 104
     verts, uv = [], []
     for i in range(n + 1):
         f = 0.5 - 0.5 * cos(pi * i / n)
@@ -731,19 +738,31 @@ def neckpillow():
             w = noise.fractal(p / 4.2, 1, 2, 3) * 0.16 + noise.noise(p / 1.3) * 0.045
             verts.append(p + d * w * min(1, rad / 2)), uv.append((f * 4.6, b * th / 10))
     k = m + 1
-    body = mesh("body", verts, [(i * k + j, i * k + j + 1, (i + 1) * k + j + 1, (i + 1) * k + j) for i in range(n) for j in range(m)], "base_plush", uv, 120)
+    body = mesh("body", verts, [(i * k + j, (i + 1) * k + j, (i + 1) * k + j + 1, i * k + j + 1) for i in range(n) for j in range(m)], "base_plush", uv, 120)
     modify(body, "WELD", merge_threshold=0.004)
     body.data.update()
+    # The patch sits where the arc faces forward; its seam pulls the plush in and the pile swells around it.
+    zc = R * 1.06 - 0.7
+    for v, nn in [(v, v.normal.copy()) for v in body.data.vertices if v.co.y < 0]:
+        dx, dz = abs(v.co.x) - 4.85, abs(v.co.z - zc) - 2.85
+        edge = math.hypot(max(dx, 0), max(dz, 0)) + min(max(dx, dz), 0)
+        v.co += nn * (0.2 * math.exp(-(((edge - 0.55) / 0.4) ** 2)) - 0.14 * math.exp(-(((edge + 0.15) / 0.45) ** 2)))
+    body.data.update()
     tree = bvh([body])
-    # Snap tab across the opening.
-    z = -9.0
-    tab = spline([(-5.2, 0, z + 0.4), (-2.4, -0.2, z), (0, -0.3, z - 0.1), (2.4, -0.2, z), (5.2, 0, z + 0.4)], 14)
-    ribbon(tab, 2.1, 0.5, "base_plush", lambda i, t: (0, -0.1, 1))
-    snap = lathe(rounded([(0, 0.22, 0), (0.42, 0.22, 0.12), (0.55, 0, 0.05), (0, 0, 0)]), "dark", 32)
-    move(snap, (0, -0.5, z - 0.1), (90, 0, 0))
-    # Patch, sewn on top of the arc.
-    zc = R * 1.06 + 0.1
-    patch = project([], 0, zc, 9.7, 5.7, 40, 26, 0.10, "patch", tree, "patch", soft=6)
+    # Two webbing straps, each sewn into a lobe, overlapping under a press stud.
+    z = -7.7
+    tip = lambda f: 1 - 0.45 * max(0.0, (f - 0.965) / 0.035) ** 2
+    under = spline([(5.8, 0.1, z + 0.35), (3.2, -0.12, z + 0.05), (1.4, -0.2, z - 0.16), (0, -0.22, z - 0.2), (-1.5, -0.2, z - 0.17)], 14)
+    over = spline([(-5.8, 0.1, z + 0.35), (-3.2, -0.16, z + 0.05), (-1.6, -0.4, z - 0.15), (0, -0.44, z - 0.2), (1.7, -0.41, z - 0.15)], 14)
+    for path in (under, over):
+        sweep(path, [tuple(p) for p in rect(2.0, 0.17, 0.07, 3)], "base_webbing", side=lambda i, t: (0, -0.05, 1), scale=tip, angle=50)
+    face = lambda p, dz: V((p.x, p.y - 0.085, p.z + dz))
+    for dz in (-0.8, 0.8):
+        stitches([face(p, dz) for p in over if p.x < 1.45], (0, -1, 0), length=0.2, gap=0.1, r=0.024, mat="thread_tone", lift=0.01)
+    stitches([V((1.4, -0.5, z - 0.17 + 0.8 * k / 8)) for k in range(-8, 9)], (0, -1, 0), length=0.2, gap=0.1, r=0.024, mat="thread_tone", lift=0.01)
+    stud = lathe(rounded([(0, 0, 0), (0.6, 0, 0.02), (0.6, 0.06, 0.04), (0.48, 0.15, 0.03), (0.4, 0.14, 0.08), (0.22, 0.27, 0.1), (0, 0.3, 0)], 6), "brass", 40)
+    move(stud, (0.1, -0.51, z - 0.2), (90, 0, 0))
+    patch = project([], 0, zc, 9.7, 5.7, 60, 36, 0.06, "patch", tree, "patch", soft=2)
     pt = bvh([patch])
     modify(patch, "SOLIDIFY", thickness=0.14, offset=-1)
     fr = resample([(p[0], 0, p[1] + zc) for p in rect(9.35, 5.35, 0.12)], 0.2, True)
@@ -975,16 +994,26 @@ def sajadah():
             path += [(d * (e + t / 2 * sin(a)), y + t / 2 * (1 - cos(a)), H / 2) for a in (pi * k / 8 for k in range(1, 8))]
     ribbon(resample(path, 0.3), H, t * 0.97, "base_plush", lambda i, tan: (0, 0, 1))
     f = -(n / 2) * t - 0.02
-    line = lambda pts, w: ribbon(resample([(x, f, z) for x, z in pts], 0.5, True), w, 0.06, "thread_tone", lambda i, tan: tan.cross(V((0, 1, 0))), True)
+
+    def line(pts, w):  # the frame, left out where the paper band covers it
+        loop = resample([(x, f, z) for x, z in pts], 0.5, True)
+        for seen in (lambda p: p.z > 14.4, lambda p: p.z < 6.6):
+            k = next(i for i in range(len(loop)) if seen(loop[i]) and not seen(loop[i - 1]))
+            ribbon([p for p in loop[k:] + loop[:k] if seen(p)], w, 0.06, "thread_tone", lambda i, tan: tan.cross(V((0, 1, 0))))
+
     for d, w in ((1.1, 0.5), (1.9, 0.14), (2.3, 0.14)):
         line([(p.x, p.y + H / 2) for p in rect(W - 2 * d, H - 2 * d, 0.25, 4)], w)
     # Mihrab arch above the paper band.
     arch = curve2([(-5.2, 14), (-5.2, 19.6), (-4.4, 21.4), (-2.2, 22.7), (0, 24.0), (2.2, 22.7), (4.4, 21.4), (5.2, 19.6), (5.2, 14)])
     for q, w in ((1.0, 0.34), (0.82, 0.12)):
         ribbon([(p.x * q, f, 14 + (p.y - 14) * q) for p in arch], w, 0.06, "thread_tone", lambda i, tan: tan.cross(V((0, 1, 0))))
-    bw, bd = W + 0.16, n * t + 0.22
-    ribbon(resample([(p.x, p.y, 10.5) for p in rect(bw, bd, 0.6, 8)], 0.4, True), 8.5, 0.05, "label_paper", lambda i, tan: (0, 0, 1), True)
-    move(flat_print(rect(13, 6.5, 0), -bd / 2 - 0.045, 13, 6.5), (0, 0, 10.5))
+    # Paper band pulled tight round the stack, folds included.
+    from mathutils.geometry import convex_hull_2d
+    r = t * 0.97 / 2 + 0.15
+    ring_ = [V((p[0] + r * cos(a), p[1] + r * sin(a))) for p in path for a in (2 * pi * k / 24 for k in range(24))]
+    band = [ring_[k] for k in convex_hull_2d(ring_)]
+    ribbon(resample([(p.x, p.y, 10.5) for p in band], 0.2, True), 8.5, 0.05, "label_paper", lambda i, tan: (0, 0, 1), True)
+    move(flat_print(rect(13, 6.5, 0), min(p.y for p in band) - 0.045, 13, 6.5), (0, 0, 10.5))
     return 2.2
 
 

@@ -20,8 +20,8 @@ export default {
         { key: "Referrer-Policy", value: "same-origin" },
       ],
     },
-    // Tanpa ini browser menanyakan ulang setiap model, tekstur, dan foto di tiap halaman.
+    // Model dan gambar selalu dicek ke server (304 bila sama), supaya perbaikan langsung terlihat pengunjung.
     { source: "/:file(mark.svg|logo.svg|logo-light.svg)", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }] },
-    { source: "/:dir(models|textures|thumbs|photos|packs)/:file", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }] },
+    { source: "/:dir(models|textures|thumbs|photos|packs)/:file", headers: [{ key: "Cache-Control", value: "public, no-cache" }] },
   ],
 } satisfies NextConfig;
