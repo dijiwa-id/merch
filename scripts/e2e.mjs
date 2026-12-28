@@ -25,17 +25,18 @@ const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 const me = client(), thief = client(), ops = client();
 const brief = { segment: "WEDDING", budget: 15_000_000, qty: 200, targetDate: day(45) };
 
-const { tiers } = ok(await me("budget/allocate", "POST", brief));
+const { tiers, featured } = ok(await me("budget/allocate", "POST", brief));
 assert.equal(tiers.length, 3);
-assert.ok(!/hpp|margin/i.test(JSON.stringify(tiers)), "biaya internal bocor ke pelanggan");
+assert.ok(!/hpp|margin/i.test(JSON.stringify([tiers, featured])), "biaya internal bocor ke pelanggan");
+assert.ok(featured.items.length > 1 && featured.total > 0, "paket pilihan hero");
 ok(await me("budget/allocate", "POST", { ...brief, qty: -5 }), 400);
 ok(await me("budget/allocate", "POST", { ...brief, targetDate: "2027-02-31" }), 400);
 
 const tier = tiers.at(-1);
 const make = { ...brief, mood: "luxury", main: "Raka & Nadia", sub: "25 . 01 . 2027", packaging: tier.packaging.code, skus: tier.items.map((i) => i.sku.code) };
-const who = { name: "Raka Uji", phone: "0812-3456-7890", email: `Raka${Date.now()}@Example.com`, password: "rahasia-123", company: "", address: "", consent: "yes" };
+const who = { name: "Raka Uji", phone: "0812-3456-7890", email: `Raka${Date.now()}@Example.com`, password: "rahasia-123", company: "", address: "", consent: "yes", terms: "yes" };
 ok(await me("orders", "POST", make), 400); // belum mengisi data diri
-for (const salah of [{ phone: "0812" }, { email: "raka@" }, { name: "" }, { consent: "" }, { password: "pendek" }]) ok(await me("profile", "PUT", { ...who, ...salah }), 400);
+for (const salah of [{ phone: "0812" }, { email: "raka@" }, { name: "" }, { consent: "" }, { terms: "" }, { password: "pendek" }]) ok(await me("profile", "PUT", { ...who, ...salah }), 400);
 const saved = ok(await me("profile", "PUT", who));
 assert.equal(saved.phone, "+6281234567890");
 assert.equal(saved.email, who.email.toLowerCase());
@@ -71,9 +72,11 @@ assert.ok(after.credits - gen.credits >= 19 && after.credits - gen.credits <= 20
 const svg = new FormData(); svg.set("file", new Blob(["<svg onload=alert(1)>"], { type: "image/png" }), "a.png");
 ok(await me("files", "POST", svg), 415);
 
+const page = async (jar, path) => (await fetch(base + path, { headers: { cookie: Object.entries(jar ?? {}).map(([k, v]) => `${k}=${v}`).join("; ") } })).text();
+const version = (await page(me.jar, `/studio/proof/${id}`)).match(/name="version" value="([0-9A-F]{10})"/)[1];
 const proof = (over = {}) => {
   const f = new FormData();
-  for (const [k, v] of Object.entries({ rev: view.order.rev, spelling: "yes", color: "yes", name: "Raka", phone: "0812 0000 0000", address: "Jl. Contoh No. 1, Bandung", ...over })) f.set(k, String(v));
+  for (const [k, v] of Object.entries({ rev: view.order.rev, spelling: "yes", color: "yes", terms: "yes", version, name: "Raka", phone: "0812 0000 0000", address: "Jl. Contoh No. 1, Bandung", ...over })) f.set(k, String(v));
   for (const i of view.order.items) {
     const a = i.sku.print_area_spec, px = (mm) => Math.round(((mm + 2 * a.bleed_mm) / 25.4) * a.min_dpi);
     f.set(`print-${i.id}`, png(over.small ? 10 : px(a.width_mm), px(a.height_mm)), "p.png");
@@ -82,6 +85,8 @@ const proof = (over = {}) => {
   return f;
 };
 ok(await me(`orders/${id}/lock-proof`, "POST", proof({ spelling: "no" })), 400);
+ok(await me(`orders/${id}/lock-proof`, "POST", proof({ terms: "no" })), 400);
+ok(await me(`orders/${id}/lock-proof`, "POST", proof({ version: "KEDALUWARSA" })), 409);
 ok(await me(`orders/${id}/lock-proof`, "POST", proof({ small: true })), 400);
 ok(await me(`orders/${id}/lock-proof`, "POST", proof({ rev: 0 })), 409);
 ok(await thief(`orders/${id}/lock-proof`, "POST", proof()), 404);
@@ -103,6 +108,7 @@ ok(await me(`payments/${payId}/simulate`));
 ok(await me(`payments/${payId}/simulate`)); // notifikasi berulang tidak mengubah apa pun
 
 ok(await ops(...job("DONE")), 409);
+assert.ok((await page(me.jar, `/orders/${id}`)).includes("Membatalkan pesanan") && !(await page(null, `/orders/${id}`)).includes("Membatalkan pesanan"), "biaya pembatalan hanya untuk pemesan");
 ok(await ops(...job("PREFLIGHT")));
 ok(await ops(...job("PRODUCTION", { note: "cek manual ok" })));
 ok(await ops(...job("QC_APPROVED")), 400); // tanpa foto
@@ -145,13 +151,55 @@ ok(await admin(`ops/testimonials/${kisah}`, "PATCH", { status: "PUBLISHED" })); 
 ok(await cerita(me)); assert.equal(await tampil(), false);
 ok(await admin("ops/settings", "PATCH", { kind: "machine", id: "DTF", value: 0 }), 400);
 ok(await admin("ops/settings", "PATCH", { kind: "machine", id: "TIDAK-ADA", value: 5 }), 404);
+// Inventory: biaya dan stok tidak pernah sampai ke pelanggan. CMS: draf hanya terlihat admin sampai diterbitkan.
+assert.ok(!/"(stock|min_stock|base_hpp|margin_pct)"/.test(JSON.stringify(view)), "data internal bocor ke pelanggan");
+// Dokumen: tautan yang diteruskan memuat proof dan ketentuannya, tetapi alamat dan telepon hanya untuk pemesan.
+const invoice = (await page(me.jar, `/orders/${id}`)).match(/\/invoice\/[0-9a-f-]{36}/)[0];
+assert.ok((await page({}, "/terms")).includes(version) && (await page({}, `/orders/${id}/terms`)).includes(version) && (await page({}, "/order-guide")).includes("Final Proof"), "halaman ketentuan dan cara pesan terbuka untuk umum");
+for (const [path, must] of [[`/orders/${id}/proof`, version], [invoice, "Dari"]]) {
+  const mine = await page(me.jar, path), shared = await page(null, path);
+  assert.ok(mine.includes("Jl. Contoh No. 1") && mine.includes(must) && shared.includes(must), path);
+  assert.ok(!/Jl\. Contoh|812 ?0000/.test(shared), `kontak bocor di ${path}`);
+}
+const produk = view.order.items[0].sku.id, home = async (jar, path = "/") => (await fetch(base + path, { headers: { cookie: jar ? `djw_ops=${jar.djw_ops}` : "" } })).text();
+for (const [path, method] of [[`ops/skus/${produk}`, "PUT"], [`ops/skus/${produk}/stock`, "POST"], [`ops/skus/${produk}/copy`, "POST"], ["ops/files", "POST"], ["ops/content", "POST"], ["ops/content/testimonials", "PUT"]]) ok(await me(path, method, {}), 401);
+ok(await admin(`ops/skus/${produk}/stock`, "POST", { kind: "IN", qty: 0 }), 400);
+for (const [path, method] of [["ops/services/midtrans", "PUT"], ["ops/services/midtrans", "DELETE"], ["ops/services/midtrans/test", "POST"]]) ok(await me(path, method, {}), 401);
+// Sesi admin tanpa kata sandi tidak cukup untuk menyentuh kunci layanan.
+ok(await admin("ops/services/n8n", "PUT", { N8N_WEBHOOK_URL: "https://x.test" }), 403); ok(await admin("ops/services/n8n", "DELETE", { password: "salah" }), 403);
+const glb = new FormData(); glb.set("model", new Blob(["bukan model"]), "x.glb"); ok(await admin("ops/files", "POST", glb), 415);
+const judul = `Judul uji ${id}`;
+ok(await admin("ops/content/tidak-ada", "PUT", {}), 404); ok(await admin("ops/content/testimonials", "PUT", { title: "" }), 400);
+ok(await admin("ops/content/testimonials", "PUT", { title: judul }));
+const pasal = (text) => ({ title: "Ketentuan uji", intro: "x", effective: "besok", fees: { DP_PAID: 15, PREFLIGHT: 30, PRODUCTION: 50 }, sections: [{ title: "Pembatalan", text }] });
+ok(await admin("ops/content/legal", "PUT", pasal("Tanpa tabel")), 400); ok(await admin("ops/content/legal", "PUT", { ...pasal("[tabel pembatalan]"), fees: { DP_PAID: 60, PREFLIGHT: 30, PRODUCTION: 50 } }), 400);
+ok(await admin("ops/content/legal", "PUT", pasal("[tabel pembatalan]")));
+assert.ok((await home(admin.jar, "/terms?preview=1")).includes("Ketentuan uji") && !(await home(null, "/terms?preview=1")).includes("Ketentuan uji"), "draf ketentuan hanya terlihat admin");
+assert.ok((await home(admin.jar, `/orders/${id}/terms`)).includes(version), "pesanan lama tetap memakai ketentuan yang disetujui");
+ok(await admin("ops/content/gallery", "PUT", { title: judul, text: "x", button: "Rancang", autoplay: false, items: [] }), 400);
+ok(await admin("ops/content/gallery", "PUT", { title: `Galeri ${judul}`, text: "x", button: "Rancang", autoplay: false, items: [{ image: "/photos/galeri-kipas.webp", image_alt: "", title: "Foto uji", text: "", href: "/catalog" }] }));
+assert.ok((await home(admin.jar, "/?preview=1")).includes("Foto uji") && !(await home({}, "/")).includes("Foto uji"), "draf galeri hanya terlihat admin");
+assert.ok(!(await home(null, "/?preview=1")).includes(judul), "draf bocor ke pengunjung");
+assert.ok((await home(admin.jar, "/?preview=1")).includes(judul) && !(await home(admin.jar)).includes(judul));
+ok(await admin("ops/content", "POST", { action: "discard" })); assert.ok(!(await home(admin.jar, "/?preview=1")).includes(judul));
 if (process.env.ADMIN_PASSWORD) { // tim ops tidak boleh menyentuh harga, pelanggan, atau pengaturan
   ok(await ops("ops/settings", "PATCH", { kind: "machine", id: "DTF", value: 1 }), 403);
   ok(await ops(`ops/customers/${view.order.user_id}/reset`), 403);
-  ok(await ops(`ops/skus/${view.order.items[0].sku.id}`, "PATCH", {}), 403);
+  ok(await ops(`ops/skus/${view.order.items[0].sku.id}`, "PUT", {}), 403);
   const palsu = client(); palsu.jar.djw_ops = ops.jar.djw_ops.replace(/^ops/, "admin");
   ok(await palsu("ops/settings", "PATCH", { kind: "machine", id: "DTF", value: 1 }), 401);
 }
+// Satu browser satu peran: masuk sebagai tim mengakhiri sesi pelanggan, dan sebaliknya.
+const ganda = client(), siapa = async (c, path = "/") => { const r = await fetch(base + path, { redirect: "manual", headers: { cookie: Object.entries(c.jar).map(([k, v]) => `${k}=${v}`).join("; ") } }); return r.status >= 300 ? r.headers.get("location") : r.text(); };
+ok(await ganda("auth/login", "POST", { ...who, password: "baru-12345" })); assert.ok((await siapa(ganda)).includes("Pesanan saya</a><a"), "header pelanggan");
+const lama = { ...ganda.jar };
+ok(await ganda("ops/login", "POST", { password: process.env.ADMIN_PASSWORD || process.env.OPS_PASSWORD }));
+const depan = await siapa(ganda); assert.ok(depan.includes("Ke dashboard") && !depan.includes('href="/signup"'), "header tim");
+for (const p of ["/login", "/signup", "/onboarding", "/ops/login"]) assert.equal(await siapa(ganda, p), "/ops", p);
+const dobel = client(); Object.assign(dobel.jar, lama, { djw_ops: ganda.jar.djw_ops }); await cek(dobel, 401); // dua cookie sekaligus: tim, bukan pelanggan
+const bekas = client(); Object.assign(bekas.jar, lama); await cek(bekas, 401); // sesi pelanggan benar-benar berakhir di server
+ok(await ganda("ops/logout")); assert.ok((await siapa(ganda)).includes('href="/login"'), "keluar dari ops tidak menghidupkan pelanggan");
+ok(await ganda("ops/login", "POST", { password: process.env.OPS_PASSWORD })); ok(await ganda("auth/login", "POST", { ...who, password: "baru-12345" })); assert.equal(await siapa(ganda, "/ops/queue"), "/ops/login");
 const token = new URL(ok(await admin(`ops/customers/${view.order.user_id}/reset`)).url).searchParams.get("token");
 ok(await hp("auth/password", "PUT", { token: token.replace(/.$/, (c) => (c === "0" ? "1" : "0")), password: "reset-12345" }), 400);
 ok(await hp("auth/password", "PUT", { token, password: "reset-12345" }));

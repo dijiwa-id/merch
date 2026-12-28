@@ -7,7 +7,7 @@ Platform souvenir custom: budget, desain di model 3D, Final Proof, pembayaran, l
 ```bash
 npm install
 cp .env.example .env      # isi OPS_PASSWORD
-cp db/seed.example.json db/seed.json   # lalu ganti dengan harga asli; berkas ini tidak masuk git
+cp db/seed.example.json db/seed.json   # opsional: isi harga asli; tanpa berkas ini dipakai harga contoh. Tidak masuk git
 npm run dev               # http://localhost:3000, ops di /ops
 ```
 
@@ -15,21 +15,49 @@ npm run dev               # http://localhost:3000, ops di /ops
 
 Tanpa `DATABASE_URL`, data disimpan di Postgres tertanam (`./data`). Isi variabel itu untuk memakai PostgreSQL. Penjelasan variabel lain ada di `.env.example`.
 
+## Memasang di VPS (demo)
+
+Butuh VPS dengan Docker dan RAM minimal 2 GB, port 80 dan 443 terbuka, dan sebaiknya domain yang sudah mengarah ke alamat IP-nya.
+
+```bash
+git clone https://github.com/dijiwa-id/merch.git && cd merch
+cp .env.example .env
+nano .env                  # isi SITE_URL, OPS_PASSWORD, ADMIN_PASSWORD, POSTGRES_PASSWORD, dan PAYMENT_SIMULATE=1
+docker compose up -d --build
+docker compose ps          # app harus "healthy"
+```
+
+- `SITE_URL=https://merch.dijiwa.web.id` mendapat sertifikat HTTPS otomatis. `SITE_URL=http://ALAMAT-IP` bisa untuk percobaan singkat, tetapi kata sandi terkirim tanpa enkripsi.
+- `POSTGRES_PASSWORD` hanya huruf dan angka (dipakai di dalam alamat database), misalnya dari `openssl rand -hex 24`.
+- Harga asli: salin `db/seed.json` dari komputer Anda ke folder `db/` di VPS **sebelum** perintah `up` pertama. Setelah produk terisi, harga hanya berubah lewat `/ops/inventory`.
+- `PAYMENT_SIMULATE=1` membuat siapa pun bisa menandai tagihan lunas. Hanya untuk demo.
+- Memperbarui: `git pull && docker compose up -d --build`. Tabel database menyesuaikan sendiri.
+- Cadangan: `docker compose exec db pg_dump -U dijiwa dijiwa > cadangan.sql`, ditambah volume `files` (unggahan dan kunci enkripsi).
+- Catatan galat: `docker compose logs -f app`.
+
 ## Menguji
 
 ```bash
 npm test                                   # tipe, harga, tata letak, preflight, pembayaran (TEST_DATABASE_URL=... untuk PostgreSQL)
 ADMIN_PASSWORD=... OPS_PASSWORD=... node scripts/e2e.mjs      # siklus pesanan penuh terhadap `npm run dev`; membuat data uji
+ADMIN_PASSWORD=... node scripts/pages.mjs                     # buka semua halaman di browser, lebar dan HP: galat, tautan mati, gambar rusak
 ```
 
 ## Yang perlu diketahui
 
 - Data diri pelanggan diisi di langkah pertama onboarding, diubah di `/account`, dan dilihat tim di `/ops/customers`. Nomor dan email belum diverifikasi.
+- Stok baru dihitung setelah dilacak di `/ops/inventory`. Stok berkurang saat DP masuk, termasuk cadangan reject, dan pesanan yang melebihi stok ditolak. Stok bisa minus kalau dua pesanan membayar bersamaan; kekurangannya muncul di `/ops/overview`.
+- Konten beranda, menu, kaki halaman, dan halaman segmen diubah di `/ops/content`: simpan draf, lihat pratinjau, lalu terbitkan. Isi bawaannya ada di `src/lib/content.ts`. Foto galeri coverflow ada di `/ops/content/gallery`.
+- Syarat & Ketentuan (`/terms`) dan cara pesan (`/order-guide`) diubah di `/ops/content/legal` dan `/ops/content/guide`; isi bawaannya di `src/lib/legal.ts`. Isi ketentuan dan biaya pembatalan disalin ke pesanan saat proof dikunci dan bisa dibuka di `/orders/<id>/terms`. Akun baru mencatat versi yang disetujui di `users.terms_version`. Pembatalan dan pengembalian uangnya masih diproses manual.
+- Kunci Midtrans, Gemini, OpenAI, Claude, dan n8n diatur di `/ops/services` dan mendahului isi `.env`. Kunci baru dites ke penyedianya sebelum disimpan, lalu dienkripsi dengan `SETTINGS_KEY` atau `DATA_DIR/settings.key`; cadangkan berkas itu bersama database. Mengganti mode Midtrans membatalkan tagihan yang belum dibayar.
+- Dokumen PDF: Final Proof di `/orders/<id>/proof`, invoice di `/invoice/<id>`. Identitas usaha dan ketentuan persetujuan diubah di `/ops/content/documents`; ketentuan yang disetujui disalin ke pesanan saat proof dikunci, jadi dokumen lama tidak ikut berubah.
 - Testimoni: pelanggan menulis di halaman pesanan yang sudah selesai, admin menampilkannya di `/ops/testimonials`, lalu 3 yang terbaru muncul di bawah beranda. Tiga data contoh dari `db/seed.json` berlabel "Contoh" dan tergeser oleh testimoni asli.
 - Pelanggan mendaftar di `/signup` atau di langkah pertama onboarding, lalu masuk di `/login` dengan email dan kata sandi. Lupa kata sandi: tim membuat tautan 24 jam di `/ops/customers`, lalu mengirimnya ke WhatsApp terdaftar.
-- Harga, MOQ, dan kapasitas mesin di `db/seed.json` adalah **angka contoh**. Seed hanya mengisi SKU baru. HPP, margin, buffer reject, dan MOQ diubah di `/ops/bom-pricing`; kapasitas mesin dan harga kemasan di `/ops/settings`.
+- Harga, MOQ, dan kapasitas mesin di `db/seed.json` adalah **angka contoh**. Seed hanya mengisi SKU baru. Spesifikasi, HPP, margin, MOQ, dan stok produk diubah di `/ops/inventory`; kapasitas mesin dan harga kemasan di `/ops/settings`.
+- Satu browser hanya punya satu peran. Masuk ke `/ops` mengakhiri sesi pelanggan di browser itu, dan sebaliknya; untuk mencoba keduanya bersamaan, pakai jendela penyamaran.
 - `ADMIN_PASSWORD` membuka semua halaman `/ops`. `OPS_PASSWORD` hanya antrean, preflight, dan QC, kecuali `ADMIN_PASSWORD` kosong.
 - Gambar AI di Studio butuh `GEMINI_API_KEY`, `OPENAI_API_KEY`, atau `ANTHROPIC_API_KEY`. Harga paket kredit dan biaya per gambar ada di `src/lib/credits.ts` dan masih **angka contoh**.
 - Webhook Midtrans: `POST /api/v1/webhooks/payment`. Kalau notifikasi terlambat atau hilang, status juga ditanyakan ke Midtrans setiap kali halaman pesanan dibuka. Uang yang masuk dobel muncul di `/ops/overview`.
-- Model 3D dibuat oleh skrip di `scripts/3d`. Nama berkas `public/models/<kode>.glb` harus sama dengan kode SKU.
+- Model 3D dibuat oleh skrip di `scripts/3d`. Nama berkas `public/models/<kode>.glb` harus sama dengan kode SKU. Admin bisa menggantinya dengan mengunggah GLB di `/ops/inventory`: satu bidang harus memakai material `print` dengan UV 0-1, dan material berawalan `base` mengikuti warna pilihan pelanggan.
+- Paket di hero (pernikahan, korporat, UMKM) diatur di `src/lib/packages.ts`: kode produk, kemasan, dan letaknya di kotak. Harga dan stok selalu dari katalog; produk yang nonaktif, kurang stok, atau di bawah minimal pesan otomatis hilang dari kotak. Kotaknya dibuat `scripts/3d/packs.py`, gambar cadangannya `scripts/3d/pack-shots.mjs`.
 - Berkas cetak berupa PNG RGB 300 DPI dengan bleed. Konversi ke CMYK dilakukan di RIP mesin.

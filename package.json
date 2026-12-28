@@ -32,6 +32,6 @@
     "build": "next build",
     "start": "next start",
     "preview": "next build && PAYMENT_SIMULATE=1 next start",
-    "test": "tsc && node --import tsx --test src/lib/*.test.ts"
+    "test": "tsc && node --import tsx --test --test-concurrency=1 src/lib/*.test.ts"
   }
 }

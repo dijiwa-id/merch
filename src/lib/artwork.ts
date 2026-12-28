@@ -181,7 +181,7 @@ function panelPath(c: Ctx, shape: Design["layout"], { x, y, w, h }: Box, radius:
   else c.roundRect(x, y, w, h, radius);
 }
 
-export const initials = (s: string) => s.split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
+const initials = (s: string) => s.split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 
 type Options = { pxPerMm: number; technique: Technique; surface: string | null; bleed?: boolean; logo: HTMLImageElement | null; tone?: string };
 
@@ -304,7 +304,7 @@ function qr(c: Ctx, text: string, box: Box, ink: string, mono: boolean, invert: 
   c.restore();
 }
 
-export const toBlob = (canvas: HTMLCanvasElement) =>
+const toBlob = (canvas: HTMLCanvasElement) =>
   new Promise<Blob>((ok, no) => canvas.toBlob((blob) => (blob ? ok(blob) : no(new Error("Gambar gagal dibuat."))), "image/png"));
 
 /** Berkas cetak skala 1:1 dengan bleed. Teknik satu nada menghasilkan masker hitam. */

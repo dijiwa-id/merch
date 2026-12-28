@@ -1,3 +1,5 @@
+import { getContent, termsVersion } from "@/lib/cms";
+import { STATEMENTS } from "@/lib/content";
 import { saveImage } from "@/lib/files";
 import { HttpError, phone, route, text, uuid } from "@/lib/http";
 import { getOrder, lockProof } from "@/lib/orders";
@@ -12,7 +14,9 @@ export const POST = route(async (req: Request, { params }: { params: Promise<{ i
   if (order.user_id !== user.id) throw new HttpError(404, "Pesanan tidak ditemukan.");
   if (!isEditable(order.status)) throw new HttpError(409, "Final Proof sudah dikunci.");
   const f = await req.formData();
-  if (f.get("spelling") !== "yes" || f.get("color") !== "yes") throw new HttpError(400, "Setujui ejaan dan toleransi warna dulu.");
+  if (STATEMENTS.some((s) => f.get(s.name) !== "yes")) throw new HttpError(400, "Setujui semua pernyataan dulu.");
+  const content = await getContent(), { documents: { terms }, legal } = content, version = termsVersion(content);
+  if (f.get("version") !== version) throw new HttpError(409, "Ketentuan baru saja diperbarui. Muat ulang halaman, lalu baca dan setujui lagi.");
   const contact = { name: text(f.get("name"), 120, "Nama", 2), phone: phone(f.get("phone")), address: text(f.get("address"), 500, "Alamat", 10) };
   const files = [];
   for (const it of order.items) {
@@ -22,6 +26,6 @@ export const POST = route(async (req: Request, { params }: { params: Promise<{ i
     if (Math.abs(print.width - px(a.width_mm)) > 2 || Math.abs(print.height - px(a.height_mm)) > 2) throw new HttpError(400, `Berkas cetak ${it.sku.name} tidak sesuai ukuran area cetak.`);
     files.push({ itemId: it.id, print: print.id, mockup: (await saveImage(f.get(`mockup-${it.id}`), 8)).id });
   }
-  await lockProof(id, user.id, { rev: Number(f.get("rev")), contact, files });
+  await lockProof(id, user.id, { rev: Number(f.get("rev")), contact, files, terms: { by: user.profile?.name || contact.name, version, items: terms, legal, statements: STATEMENTS.map((s) => s.text) } });
   notify(id, "PROOF_LOCKED");
 });

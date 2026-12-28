@@ -1,10 +1,23 @@
 import * as THREE from "three";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
 export type Technique = "UV_PRINT" | "DTF" | "LASER_ENGRAVE" | "EMBOSS" | "EMBROIDERY" | "3D_PRINT";
 
+/** One object in a composed scene. Without art it is a prop, such as the gift box. Units are centimetres, y is up. */
+export type ScenePart = {
+  id: string; file?: string | null; color: string; art?: { canvas: HTMLCanvasElement; technique: Technique };
+  at?: [number, number, number]; turn?: [number, number, number];
+  /** Longest side in cm: uploaded models come in any unit. */ size?: number;
+};
+
 export interface Viewer {
-  load(key: string): Promise<void>;
+  /** file: an uploaded GLB that replaces the built-in model of this product. */
+  load(key: string, file?: string | null): Promise<void>;
+  /** Shows several models together. A product that fails to load is left out; the first part is required. `cleared`: keep the old scene until this settles. */
+  compose(parts: ScenePart[], cleared?: Promise<void>): Promise<void>;
+  /** Zooms in on one part of a composed scene, or null for the whole scene. */
+  focusPart(id: string | null): void;
   setColor(hex: string): void;
   setArtwork(art: HTMLCanvasElement | null, technique: Technique): void;
   setView(v: "front" | "hero" | "close"): void;
@@ -12,9 +25,6 @@ export interface Viewer {
   snapshot(): Promise<Blob>;
   dispose(): void;
 }
-
-/** Models without a tintable part, with the colour of their print surface: hide the swatches and check ink contrast against this. */
-export const FIXED_COLOR: Record<string, string> = { coaster: "#7A5238", board: "#D9B98A", mirror: "#E3C48C", stand: "#E3C48C", diffuser: "#F3ECDC", clicker: "#D9B98A", keychain: "#F4F8F7", pouch: "#F1EBDD", usb: "#7A5238", woodtag: "#D9B98A", jar: "#F3ECDC", stamp: "#E3C48C", slice: "#DDBE92", crystal: "#F4F8F7", pin: "#E3C48C" };
 
 type Look = THREE.MeshPhysicalMaterialParameters & {
   /** Share of the product colour; a second value mixes towards white. */
@@ -72,6 +82,12 @@ const LOOKS: Record<string, Look> = {
   tape: { color: 0x1d2433, ...cloth, map_: "twill", normal_: "twill", tiles: 6 },
   cord: { color: 0x1d2433, roughness: 0.9, normal_: "twill", tiles: 8, bump: 1.2 },
   elastic: { color: 0x1a1a1c, ...cloth, normal_: "webbing", tiles: 8 },
+  satin_blush: { color: 0xd8b3a2, roughness: 0.4, sheen: 1, sheenRoughness: 0.22, sheenColor: 0xffeee6, side: THREE.DoubleSide },
+  foil: { color: 0xd9b36c, metalness: 0.45, roughness: 0.3, emissive: 0x4a3513 },
+  crinkle: { color: 0xf6e6c4, roughness: 0.92, normal_: "paper", tiles: 3, bump: 0.3, side: THREE.DoubleSide },
+  leaf: { color: 0x6f8a78, roughness: 0.62, sheen: 0.4, sheenRoughness: 0.5, sheenColor: 0xdfeee6, side: THREE.DoubleSide },
+  stem: { color: 0x7c7f58, roughness: 0.8 },
+  lavender: { color: 0x6f6795, roughness: 0.9 },
   satin: { color: 0xb8975a, roughness: 0.42, sheen: 1, sheenRoughness: 0.25, side: THREE.DoubleSide },
   bamboo: { color: 0xf2dcb8, map_: "bamboo", normal_: "bamboo", tiles: 1, bump: 0.6, roughness: 0.5, clearcoat: 0.15, clearcoatRoughness: 0.4 },
   cork: { map_: "cork", normal_: "cork", tiles: 1.6, bump: 0.9, roughness: 0.92 },
@@ -164,6 +180,8 @@ const POSES: Record<string, Pose> = {
   hangtag: { yaw: -0.4, pitch: 0.12 },
 };
 
+const SCENE: Pose = { yaw: -0.4, pitch: 0.26, fit: 1.04 };
+
 const FOV = 24;
 const ART_MAX = 1536;
 
@@ -253,6 +271,18 @@ function contactShadow(renderer: THREE.WebGLRenderer, scene: THREE.Scene, model:
   return { plane, dispose: () => (a.dispose(), plane.geometry.dispose(), plane.material.dispose()) };
 }
 
+type Part = { id: string; root: THREE.Object3D; looks: Map<string, THREE.MeshPhysicalMaterial>; print?: THREE.Mesh; layer: Layer };
+/** Product colour and print: one colour canvas and one relief canvas, reused while the customer types. */
+function layer() {
+  return {
+    color: new THREE.Color("#EFECE6"), art: { canvas: null, technique: "UV_PRINT" } as { canvas: HTMLCanvasElement | null; technique: Technique },
+    ink: document.createElement("canvas"), relief: document.createElement("canvas"), inkMap: null as THREE.CanvasTexture | null, reliefMap: null as THREE.CanvasTexture | null,
+    material: new THREE.MeshPhysicalMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+  };
+}
+type Layer = ReturnType<typeof layer>;
+const freeLayer = (l: Layer) => { l.inkMap?.dispose(); l.reliefMap?.dispose(); l.material.dispose(); };
+
 /** Client only. Throws when WebGL is unavailable, so the caller can show the thumbnail instead. */
 export function createViewer(canvas: HTMLCanvasElement): Viewer {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "high-performance" });
@@ -284,30 +314,23 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
 
   const textures = new Map<string, THREE.Texture>();
   const pending = new Set<Promise<void>>();
-  const loader = new GLTFLoader();
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const images = new THREE.TextureLoader();
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
   let disposed = false;
   let current = "";
   let ticket = 0;
-  let color = new THREE.Color("#EFECE6");
-  let art: { canvas: HTMLCanvasElement | null; technique: Technique } = { canvas: null, technique: "UV_PRINT" };
-  let model: { root: THREE.Object3D; looks: Map<string, THREE.MeshPhysicalMaterial>; print: THREE.Mesh; shadow: { plane: THREE.Mesh; dispose(): void } } | null = null;
+  const solo = layer();
+  let model: { parts: Part[]; scene: boolean; shadow: { plane: THREE.Mesh; dispose(): void }; reach: number } | null = null;
   let size = new THREE.Vector3(1, 1, 1);
   const focus = new THREE.Vector3();
   let view: "front" | "hero" | "close" = "hero";
   let spin = false;
+  let sway = 0; // phase of the slow turn of a composed scene
 
   const now = { yaw: 0, pitch: 0, zoom: 1, fx: 0, fy: 0 };
   const goal = { ...now };
-
-  // Print layer: one colour canvas and one relief canvas, reused while the customer types.
-  const ink = document.createElement("canvas");
-  const relief = document.createElement("canvas");
-  let inkMap: THREE.CanvasTexture | null = null;
-  let reliefMap: THREE.CanvasTexture | null = null;
-  const printMaterial = new THREE.MeshPhysicalMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 
   function texture(name: string, srgb: boolean, tiles: number) {
     const id = `${name}@${tiles}`;
@@ -342,53 +365,54 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
     return m;
   }
 
-  function paint() {
-    if (!model) return;
-    for (const [name, m] of model.looks) {
-      const { tint, lift = 0 } = LOOKS[name] ?? {};
+  function paint(part: Part) {
+    const { color } = part.layer;
+    for (const [name, m] of part.looks) {
+      const { tint, lift = 0 }: Look = LOOKS[name] ?? (name.startsWith("base") ? { tint: 1 } : {});
       if (!tint) continue;
       m.color.copy(color).multiplyScalar(tint).lerp(new THREE.Color(1, 1, 1), lift);
       // Sheen on a dark cloth reads as dust; follow the cloth colour instead.
       if (m.sheen) m.sheenColor.copy(color).lerp(new THREE.Color(1, 1, 1), name === "base_plush" ? 0.3 : 0.05);
     }
-    drawPrint();
+    drawPrint(part);
   }
 
-  function drawPrint() {
-    if (!model) return;
-    const { canvas: source, technique } = art;
-    model.print.visible = !!source && source.width > 0;
+  function drawPrint({ id, print, layer: l }: Part) {
+    if (!print) return;
+    const { ink, relief, color } = l, { canvas: source, technique } = l.art;
+    print.visible = !!source && source.width > 0;
     if (!source || !source.width) return wake();
     const k = Math.min(1, ART_MAX / Math.max(source.width, source.height));
     const w = Math.max(1, Math.round(source.width * k));
     const h = Math.max(1, Math.round(source.height * k));
-    if (ink.width !== w || ink.height !== h || !inkMap || !reliefMap) {
+    if (ink.width !== w || ink.height !== h || !l.inkMap || !l.reliefMap) {
       ink.width = relief.width = w;
       ink.height = relief.height = h;
-      inkMap?.dispose();
-      reliefMap?.dispose();
-      inkMap = new THREE.CanvasTexture(ink);
-      reliefMap = new THREE.CanvasTexture(relief);
-      inkMap.colorSpace = THREE.SRGBColorSpace;
-      for (const t of [inkMap, reliefMap]) {
+      l.inkMap?.dispose();
+      l.reliefMap?.dispose();
+      l.inkMap = new THREE.CanvasTexture(ink);
+      l.reliefMap = new THREE.CanvasTexture(relief);
+      l.inkMap.colorSpace = THREE.SRGBColorSpace;
+      for (const t of [l.inkMap, l.reliefMap]) {
         t.flipY = false; // glTF UV origin
         t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
       }
     }
+    const { inkMap, reliefMap } = l;
     const c = ink.getContext("2d")!;
     const r = relief.getContext("2d")!;
     c.globalCompositeOperation = "source-over";
     c.clearRect(0, 0, w, h);
     c.drawImage(source, 0, 0, w, h);
 
-    const m = printMaterial;
+    const m = l.material;
     m.setValues({ color: 0xffffff, metalness: 0, roughness: 0.6, clearcoat: 0, clearcoatRoughness: 0.2, opacity: 1, bumpScale: 0, sheen: 0 });
     let flat: THREE.Color | null = null;
     let raised = false;
     if (technique === "LASER_ENGRAVE") {
-      const l = LASER[current];
-      flat = l ? new THREE.Color(l.color) : color.clone().multiplyScalar(color.r + color.g + color.b > 0.35 ? 0.42 : 1).lerp(new THREE.Color(1, 1, 1), color.r + color.g + color.b > 0.35 ? 0 : 0.18);
-      m.setValues({ metalness: l?.metalness ?? 0, roughness: l?.roughness ?? 0.8, opacity: l && !l.metalness ? 0.86 : 1, bumpScale: -1.2 });
+      const burn = LASER[id];
+      flat = burn ? new THREE.Color(burn.color) : color.clone().multiplyScalar(color.r + color.g + color.b > 0.35 ? 0.42 : 1).lerp(new THREE.Color(1, 1, 1), color.r + color.g + color.b > 0.35 ? 0 : 0.18);
+      m.setValues({ metalness: burn?.metalness ?? 0, roughness: burn?.roughness ?? 0.8, opacity: burn && !burn.metalness ? 0.86 : 1, bumpScale: -1.2 });
       raised = true;
     } else if (technique === "EMBOSS") {
       flat = color.clone().multiplyScalar(0.86);
@@ -451,8 +475,9 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
     wake();
   }
 
+  const pose = () => (model?.scene ? SCENE : (POSES[current] ?? HERO));
   function aim(reset: boolean) {
-    const hero = POSES[current] ?? HERO;
+    const hero = pose();
     goal.fx = goal.fy = 0;
     goal.zoom = 1;
     if (view === "hero") Object.assign(goal, { yaw: hero.yaw, pitch: hero.pitch });
@@ -465,15 +490,14 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
   }
 
   function closeZoom() {
-    const box = model!.print.geometry.boundingBox!;
-    const reach = Math.max((box.max.x - box.min.x) / size.x, (box.max.y - box.min.y) / size.y);
-    return THREE.MathUtils.clamp(0.92 / reach, 1.25, 3);
+    return THREE.MathUtils.clamp(0.92 / model!.reach, 1.25, 3);
   }
 
   function place() {
     const half = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-    const { yaw, pitch, fit = 1 } = POSES[current] ?? HERO;
-    const wide = (size.x * Math.cos(yaw) + size.z * Math.abs(Math.sin(yaw))) / 2;
+    const { yaw, pitch, fit = 1 } = pose();
+    // The corners of an open box are empty, so it may come closer than its bounding box says.
+    const wide = ((size.x * Math.cos(yaw) + size.z * Math.abs(Math.sin(yaw))) / 2) * (model?.scene ? 0.9 : 1);
     const tall = (size.y * Math.cos(pitch) + size.z * Math.sin(pitch)) / 2;
     const d = ((Math.max(tall, wide / camera.aspect) / half) * 1.14 + size.z / 2) / now.zoom / fit;
     pivot.rotation.y = -now.yaw;
@@ -491,7 +515,9 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
     const dt = last ? Math.min(0.1, (time - last) / 1000) : 1 / 60;
     last = time;
     const turning = spin && !calm.matches && !dragging && !!model;
-    if (turning) goal.yaw -= dt * 0.45;
+    // An open box is only worth seeing from the front: it sways instead of turning round.
+    if (turning && model!.scene) goal.yaw = SCENE.yaw + Math.sin((sway += dt * 0.45)) * 0.34;
+    else if (turning) goal.yaw -= dt * 0.45;
     let moving = turning;
     for (const k of Object.keys(now) as (keyof typeof now)[]) {
       const next = THREE.MathUtils.damp(now[k], goal[k], 7, dt);
@@ -516,6 +542,7 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
   const down = (e: PointerEvent) => {
     if (e.button) return;
     dragging = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    if (model?.scene) spin = false; // the visitor has taken over
     canvas.setPointerCapture(e.pointerId);
     canvas.style.cursor = "grabbing";
   };
@@ -534,6 +561,7 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
     const step = arrows[e.key];
     if (!step) return;
     e.preventDefault();
+    if (model?.scene) spin = false;
     turn(...step);
   };
   const listeners = new AbortController();
@@ -565,90 +593,164 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
   });
   sight.observe(canvas);
 
+  function free(part: Part) {
+    part.root.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
+    const shared = new Set(textures.values());
+    for (const m of part.looks.values()) {
+      for (const t of Object.values(m)) if (t instanceof THREE.Texture && !shared.has(t)) t.dispose();
+      m.dispose();
+    }
+    if (part.layer !== solo) freeLayer(part.layer);
+  }
   function unload() {
     if (!model) return;
     pivot.clear();
-    model.root.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
-    model.looks.forEach((m) => m.dispose());
+    model.parts.forEach(free);
     model.shadow.dispose();
     model = null;
   }
 
-  return {
-    async load(id) {
-      const mine = ++ticket;
-      const gltf = await loader.loadAsync(`/models/${encodeURIComponent(id)}.glb`);
-      const looks = new Map<string, THREE.MeshPhysicalMaterial>();
-      let print: THREE.Mesh | undefined;
-      gltf.scene.traverse((o) => {
-        if (!(o instanceof THREE.Mesh)) return;
-        const name = (o.material as THREE.Material).name;
-        (o.material as THREE.Material).dispose();
-        if (name === "print") {
-          o.material = printMaterial;
-          o.renderOrder = 1;
-          o.receiveShadow = true;
-          print = o;
-          return;
-        }
-        if (!looks.has(name)) looks.set(name, build(name));
-        o.material = looks.get(name)!;
-        o.castShadow = !/clear|frost|crystal/.test(name);
+  async function fetchPart(id: string, file: string | null | undefined, on: Layer, prop = false): Promise<Part> {
+    const gltf = await loader.loadAsync(file ?? `/models/${encodeURIComponent(id)}.glb`);
+    const looks = new Map<string, THREE.MeshPhysicalMaterial>();
+    let print: THREE.Mesh | undefined;
+    gltf.scene.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const own = o.material as THREE.MeshPhysicalMaterial, name = own.name;
+      const g = o.geometry as THREE.BufferGeometry;
+      if (!g.attributes.normal) g.computeVertexNormals();
+      if (name === "print") {
+        o.material = on.material;
+        o.renderOrder = 1;
         o.receiveShadow = true;
-      });
-      if (!print) throw new Error(`Model ${id} has no print area`);
-      // A newer load, or dispose, won the race.
-      if (disposed || mine !== ticket) {
-        gltf.scene.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
-        looks.forEach((m) => m.dispose());
+        print = o;
         return;
       }
+      // Uploaded models keep their own materials, except for names this viewer knows.
+      const keep = !!file && !(name in LOOKS);
+      if (!keep && !g.attributes.color) g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(g.attributes.position!.count * 3).fill(1), 3));
+      if (!looks.has(name)) looks.set(name, keep ? own : build(name));
+      if (!keep) own.dispose();
+      o.material = looks.get(name)!;
+      o.castShadow = !/clear|frost|crystal/.test(name);
+      o.receiveShadow = true;
+    });
+    const part = { id, root: gltf.scene, looks, print, layer: on };
+    if (!print && !prop) { free(part); throw new Error(`Model ${id} has no print area`); }
+    return part;
+  }
+
+  /** Puts loaded parts on the stage: centring, contact shadow, lights and camera range. */
+  function show(parts: Part[], root: THREE.Object3D, scene_: boolean, hover: number) {
+    const box = new THREE.Box3().setFromObject(root);
+    box.getSize(size);
+    root.position.sub(box.getCenter(new THREE.Vector3()));
+    root.updateMatrixWorld(true);
+    const holder = new THREE.Group();
+    holder.add(root);
+    pivot.add(holder);
+
+    const span = Math.max(size.x, size.z) * 2;
+    const reach = Math.max(size.y * 0.35, 1) + hover;
+    holder.position.y = size.y / 2 + hover;
+    pivot.updateMatrixWorld(true);
+    const shadow = contactShadow(renderer, scene, holder, span, reach);
+    holder.position.y = 0;
+    shadow.plane.position.y = -size.y / 2 - hover - 0.01;
+    pivot.add(shadow.plane);
+
+    const r = size.length() / 2;
+    key.position.set(-r * 1.1, r * 1.7, r * 1.9);
+    rim.position.set(r * 1.5, r, -r * 1.4);
+    Object.assign(key.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 0.1, far: r * 5 });
+    key.shadow.camera.updateProjectionMatrix();
+    camera.near = r * 0.05;
+    camera.far = r * 40;
+    camera.updateProjectionMatrix();
+    model = { parts, scene: scene_, shadow, reach: 1 };
+    parts.forEach(paint);
+  }
+
+  return {
+    async load(id, file) {
+      const mine = ++ticket;
+      const part = await fetchPart(id, file, solo);
+      // A newer load, or dispose, won the race.
+      if (disposed || mine !== ticket) return free(part);
       unload();
       current = id;
-      const box = new THREE.Box3().setFromObject(gltf.scene);
-      box.getSize(size);
-      const mid = box.getCenter(new THREE.Vector3());
-      gltf.scene.position.sub(mid);
-      gltf.scene.updateMatrixWorld(true);
+      if (file) { // other tools export in metres; lights, bias and shadow expect centimetres
+        const raw = new THREE.Box3().setFromObject(part.root).getSize(new THREE.Vector3());
+        part.root.scale.multiplyScalar(20 / Math.max(raw.x, raw.y, raw.z));
+      }
+      show([part], part.root, false, POSES[id]?.hover ?? 0);
+      const print = part.print!;
       print.geometry.computeBoundingBox();
       print.geometry.boundingBox!.getCenter(focus).applyMatrix4(print.matrixWorld);
-      const holder = new THREE.Group();
-      holder.add(gltf.scene);
-      pivot.add(holder);
-
-      const hover = POSES[id]?.hover ?? 0;
-      const span = Math.max(size.x, size.z) * 2;
-      const reach = Math.max(size.y * 0.35, 1) + hover;
-      holder.position.y = size.y / 2 + hover;
-      pivot.updateMatrixWorld(true);
-      const shadow = contactShadow(renderer, scene, holder, span, reach);
-      holder.position.y = 0;
-      shadow.plane.position.y = -size.y / 2 - hover - 0.01;
-      pivot.add(shadow.plane);
-
-      const r = size.length() / 2;
-      key.position.set(-r * 1.1, r * 1.7, r * 1.9);
-      rim.position.set(r * 1.5, r, -r * 1.4);
-      Object.assign(key.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 0.1, far: r * 5 });
-      key.shadow.camera.updateProjectionMatrix();
-      camera.near = r * 0.05;
-      camera.far = r * 40;
-      camera.updateProjectionMatrix();
-
-      model = { root: gltf.scene, looks, print, shadow };
-      paint();
+      const area = new THREE.Box3().setFromObject(print).getSize(new THREE.Vector3());
+      model!.reach = Math.max(area.x / size.x, area.y / size.y);
       aim(true);
       // Resolve once the textures are in, so the first picture is complete.
       await Promise.all(pending);
       if (!disposed && mine === ticket) wake();
     },
+    async compose(list, cleared) {
+      const mine = ++ticket;
+      const done = await Promise.allSettled(list.map(async (p) => {
+        const on = layer();
+        on.color.set(p.color);
+        if (p.art) on.art = p.art;
+        try { return { ...p, part: await fetchPart(p.id, p.file, on, !p.art) }; } catch (e) { freeLayer(on); throw e; }
+      }));
+      await cleared;
+      const ok = done.flatMap((d) => (d.status === "fulfilled" ? [d.value] : []));
+      if (disposed || mine !== ticket) return ok.forEach((p) => free(p.part));
+      const failed = done.find((d) => d.status === "rejected");
+      if (done[0]?.status !== "fulfilled" || ok.length < Math.min(2, list.length)) { ok.forEach((p) => free(p.part)); throw failed?.reason ?? new Error("Empty scene"); }
+      if (failed) console.error(failed.reason);
+      unload();
+      const root = new THREE.Group();
+      for (const { part, at: [x, y, z] = [0, 0, 0], turn: [tx, ty, tz] = [0, 0, 0], size: longest, file } of ok) {
+        const box = new THREE.Box3().setFromObject(part.root), dim = box.getSize(new THREE.Vector3());
+        if (file && longest) part.root.scale.multiplyScalar(longest / Math.max(dim.x, dim.y, dim.z));
+        box.setFromObject(part.root);
+        const mid = box.getCenter(new THREE.Vector3());
+        if (part.print) part.root.position.sub(new THREE.Vector3(mid.x, box.min.y, mid.z)); // stands on its base
+        const stand = new THREE.Group();
+        stand.add(part.root);
+        stand.rotation.set(tx, ty, tz, "YXZ");
+        stand.position.set(x, y, z);
+        root.add(stand);
+      }
+      view = "hero";
+      sway = 0;
+      show(ok.map((p) => p.part), root, true, 0);
+      aim(true);
+      await Promise.all(pending);
+      if (!disposed && mine === ticket) wake();
+    },
+    focusPart(id) {
+      const part = model?.scene ? model.parts.find((p) => p.id === id) : undefined;
+      if (!model?.scene) return;
+      aim(false);
+      if (!part) return;
+      spin = false;
+      // The pivot turns the scene, so aim at where this part ends up at the resting angle.
+      pivot.rotation.y = 0;
+      pivot.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(part.root), mid = box.getCenter(new THREE.Vector3()), dim = box.getSize(new THREE.Vector3());
+      const yaw = SCENE.yaw * 0.5;
+      Object.assign(goal, { yaw, zoom: THREE.MathUtils.clamp((size.y * 0.6) / Math.max(dim.y, dim.x), 1.2, 2.1), fx: mid.x * Math.cos(yaw) - mid.z * Math.sin(yaw), fy: mid.y });
+      if (calm.matches) Object.assign(now, goal);
+      wake();
+    },
     setColor(hex) {
-      color = new THREE.Color(hex);
-      paint();
+      solo.color.set(hex);
+      if (model && !model.scene) paint(model.parts[0]!);
     },
     setArtwork(source, technique) {
-      art = { canvas: source, technique };
-      drawPrint();
+      solo.art = { canvas: source, technique };
+      if (model && !model.scene) drawPrint(model.parts[0]!);
     },
     setView(v) {
       view = v;
@@ -671,9 +773,7 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
       sight.disconnect();
       unload();
       textures.forEach((t) => t.dispose());
-      inkMap?.dispose();
-      reliefMap?.dispose();
-      printMaterial.dispose();
+      freeLayer(solo);
       env.dispose();
       key.shadow.dispose();
       renderer.dispose();

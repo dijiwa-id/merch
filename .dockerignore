@@ -1,0 +1,9 @@
+.git
+.env*
+.next
+node_modules
+data
+**/graphify-out
+*.html
+*.md
+*.tsbuildinfo

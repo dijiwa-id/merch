@@ -1,10 +1,12 @@
 import Link from "@/components/Link";
 import { STATUS_LABEL, type Status } from "@/lib/types";
+import { Logout } from "./actions";
+import { Menu } from "./Menu";
 import { Nav } from "./Nav";
 
 export const Wordmark = ({ light }: { light?: boolean }) => (
   <Link href="/" className="inline-block shrink-0" aria-label="dijiwa.merch, beranda">
-    <img src={light ? "/logo-light.svg" : "/logo.svg"} alt="" width={182} height={40} className="h-9 w-auto sm:h-10" />
+    <img src={light ? "/logo-light.svg" : "/logo.svg"} alt="" width={182} height={40} className="h-8 w-auto sm:h-10" />
   </Link>
 );
 
@@ -24,7 +26,7 @@ export const CUSTOMER_NAV = [
 const OPS_NAV = [{ href: "/ops/queue", label: "Antrean mesin" }, { href: "/ops/preflight", label: "Preflight" }, { href: "/ops/qc-dispatch", label: "QC & pengiriman" }];
 export const ADMIN_NAV = [
   { href: "/ops/overview", label: "Ringkasan" }, { href: "/ops/orders", label: "Semua pesanan" }, ...OPS_NAV,
-  { href: "/ops/customers", label: "Pelanggan" }, { href: "/ops/testimonials", label: "Testimoni" }, { href: "/ops/bom-pricing", label: "HPP & margin" }, { href: "/ops/settings", label: "Pengaturan" },
+  { href: "/ops/inventory", label: "Inventory" }, { href: "/ops/customers", label: "Pelanggan" }, { href: "/ops/content", label: "Konten situs" }, { href: "/ops/testimonials", label: "Testimoni" }, { href: "/ops/services", label: "Layanan" }, { href: "/ops/settings", label: "Pengaturan" },
 ];
 export const opsNav = (role: "admin" | "ops") => (role === "admin" ? ADMIN_NAV : OPS_NAV);
 
@@ -32,9 +34,10 @@ export function Shell({ title, meta, nav = CUSTOMER_NAV, credits, children }: { 
   return (
     <div className="lg:grid lg:min-h-dvh lg:grid-cols-[248px_minmax(0,1fr)] print:block">
       <aside className="border-sand-200 bg-white max-lg:border-b lg:border-r print:hidden">
-        <div className="flex flex-col gap-3 p-4 lg:sticky lg:top-0 lg:h-dvh lg:gap-6 lg:p-5">
-          <div className="px-2"><Wordmark /></div>
-          <Nav links={nav} />
+        <div className="flex flex-col p-4 max-lg:py-3 lg:sticky lg:top-0 lg:h-dvh lg:gap-6 lg:p-5">
+          <div className="flex items-center justify-between px-2"><Wordmark /><div className="lg:hidden"><Menu links={nav}>{nav !== CUSTOMER_NAV && <Logout ops />}</Menu></div></div>
+          <div className="max-lg:hidden"><Nav links={nav} /></div>
+          {nav !== CUSTOMER_NAV && <div className="mt-auto max-lg:hidden"><Logout ops /></div>}
           {credits != null && (
             <div className="mt-auto hidden rounded-2xl border border-sand-200 bg-sand-100 p-4 lg:block">
               <div className="flex justify-between text-xs"><span className="font-semibold">Kredit AI</span><span className="font-mono font-semibold text-amber">{credits}</span></div>
@@ -54,6 +57,15 @@ export function Shell({ title, meta, nav = CUSTOMER_NAV, credits, children }: { 
     </div>
   );
 }
+
+/** Tab yang masing-masing punya alamat sendiri; di layar sempit bisa digeser. */
+export const Tabs = ({ label, tabs, current }: { label: string; tabs: { href: string; label: string }[]; current: string }) => (
+  <nav aria-label={label} className="mb-6 overflow-x-auto border-b border-sand-300 [scrollbar-width:none]">
+    <ul className="flex w-max min-w-full gap-1 sm:gap-3">{tabs.map((t) => (
+      <li key={t.href}><Link href={t.href} aria-current={t.href === current ? "page" : undefined} className="block whitespace-nowrap border-b-2 border-transparent px-3 py-3 text-sm font-medium text-ink-muted transition-colors hover:text-ink focus-visible:-outline-offset-2 aria-[current]:border-ink aria-[current]:font-semibold aria-[current]:text-ink sm:px-4">{t.label}</Link></li>
+    ))}</ul>
+  </nav>
+);
 
 export const Empty = ({ title, children, href = "/onboarding", action = "Mulai pesanan" }: { title: string; children: React.ReactNode; href?: string; action?: string }) => (
   <div className="card px-6 py-16 text-center">

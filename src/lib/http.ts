@@ -53,7 +53,7 @@ export const profile = (b: Record<string, any>): Profile => {
 export const hex = (v: unknown, name = "Warna") => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : bad(`${name} tidak valid.`));
 export const date = (v: unknown) =>
   typeof v === "string" && /^\d{4}-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v) ? v : bad("Tanggal tidak valid.");
-export const url = (v: unknown) => {
+const url = (v: unknown) => {
   const s = text(v, 200, "Tautan QR");
   if (!s) return "";
   const ok = URL.canParse(s) && /^https?:$/.test(new URL(s).protocol);

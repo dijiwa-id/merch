@@ -1,12 +1,13 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { api, message } from "@/lib/api";
+import { api, copy, message } from "@/lib/api";
 import type { Design } from "@/lib/types";
 import { Color } from "./Studio";
+import { Consent } from "./Consent";
 import { Notice } from "./ui";
 
-function useAction() {
+export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const run = async (fn: () => Promise<unknown>) => {
@@ -36,7 +37,7 @@ export function GoButton({ path, children, line }: { path: string; children: Rea
 export const PrintButton = ({ children }: { children: React.ReactNode }) => <button className="btn print:hidden" onClick={() => print()}>{children}</button>;
 export function CopyLink() {
   const [done, setDone] = useState(false);
-  return <button className="btn-line" onClick={() => navigator.clipboard.writeText(location.href).then(() => setDone(true), () => prompt("Salin tautan ini:", location.href))}>{done ? "Tautan tersalin" : "Salin tautan lacak"}</button>;
+  return <button className="btn-line" onClick={() => copy(location.href).then(() => setDone(true), () => prompt("Salin tautan ini:", location.href))}>{done ? "Tautan tersalin" : "Salin tautan lacak"}</button>;
 }
 
 const Password = ({ name, label, fresh }: { name: string; label: string; fresh?: boolean }) => (
@@ -125,22 +126,6 @@ export function SettingRow({ kind, id, name, unit, value, min, max }: { kind: "m
   );
 }
 
-export function SkuRow({ sku }: { sku: { id: string; name: string; base_hpp: number; margin_pct: number; reject_buffer_pct: number; moq: number; is_active: boolean } }) {
-  const { busy, error, run } = useAction();
-  const [saved, setSaved] = useState(false);
-  const f = `sku-${sku.id}`;
-  const num = (name: "base_hpp" | "margin_pct" | "reject_buffer_pct" | "moq", label: string, min: number, max: number) =>
-    <td className="px-2 py-3"><input form={f} name={name} type="number" aria-label={`${label} ${sku.name}`} required step={1} min={min} max={max} defaultValue={sku[name]} className="field min-w-24 font-mono" /></td>;
-  return (
-    <tr onChange={() => setSaved(false)}>
-      <th scope="row" className="px-5 py-3 text-left text-sm font-semibold">{sku.name}{error && <span role="alert" className="block text-xs font-normal text-bad">{error}</span>}</th>
-      {num("base_hpp", "HPP", 0, 100_000_000)}{num("margin_pct", "Margin", 30, 89)}{num("reject_buffer_pct", "Buffer reject", 0, 20)}{num("moq", "MOQ", 1, 10_000)}
-      <td className="px-3"><input form={f} name="is_active" type="checkbox" aria-label={`${sku.name} aktif`} defaultChecked={sku.is_active} className="size-5 accent-ink" /></td>
-      <td className="px-5"><form id={f} onSubmit={(e) => { e.preventDefault(); const d = new FormData(e.currentTarget); run(async () => { await api(`ops/skus/${sku.id}`, "PATCH", { base_hpp: +d.get("base_hpp")!, margin_pct: +d.get("margin_pct")!, reject_buffer_pct: +d.get("reject_buffer_pct")!, moq: +d.get("moq")!, is_active: d.has("is_active") }); setSaved(true); }); }}><button className="btn-line" disabled={busy}>{busy ? "…" : saved ? "Tersimpan" : "Simpan"}</button></form></td>
-    </tr>
-  );
-}
-
 export function KitForm() {
   const { busy, error, run } = useAction();
   const router = useRouter();
@@ -185,7 +170,7 @@ export function TestimonialForm({ orderId, old, name }: { orderId: string; old?:
       <label className="block"><span className="label">Cerita Anda (20-400 karakter)</span><textarea name="quote" className="field" rows={4} required minLength={20} maxLength={400} defaultValue={old?.quote} /></label>
       <label className="block"><span className="label">Nama yang ditampilkan</span><input name="name" className="field" required minLength={2} maxLength={80} defaultValue={old?.name ?? name.slice(0, 80)} /></label>
       <label className="block"><span className="label">Jabatan atau acara (opsional)</span><input name="role" className="field" maxLength={80} defaultValue={old?.role} /></label>
-      <label className="flex gap-3 text-sm"><input name="consent" type="checkbox" value="yes" required className="mt-0.5 size-5 shrink-0 accent-ink" />Saya setuju nama dan cerita ini ditampilkan di beranda dijiwa.merch.</label>
+      <Consent name="consent">Saya setuju nama dan cerita ini ditampilkan di beranda dijiwa.merch, sesuai Syarat & Ketentuan.</Consent>
       {error && <Notice>{error}</Notice>}
       <button className="btn" disabled={busy}>{busy ? "Mengirim…" : old ? "Simpan perubahan" : "Kirim testimoni"}</button>
     </form>

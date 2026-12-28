@@ -3,28 +3,29 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api, message } from "@/lib/api";
 import { LIBRARY, MOOD_INFO } from "@/lib/concepts";
+import { FEATURED } from "@/lib/pricing";
 import { adapt } from "@/lib/preflight";
-import { MOODS, SEGMENTS, rupiah, tanggal, type Design, type Mood, type Profile, type PublicSku, type Segment } from "@/lib/types";
+import { MOODS, SEGMENTS, rupiah, tanggal, thumbOf, type Design, type Mood, type Profile, type PublicSku, type Segment } from "@/lib/types";
 import { Viewer3D } from "./Viewer3D";
 import { ProfileFields, saveProfile } from "./Profile";
 import { Notice } from "./ui";
 import { useAllocation } from "./useAllocation";
 
 const SEGMENT_INFO: Record<Segment, { name: string; note: string; thumb: string; mood: Mood }> = {
-  WEDDING: { name: "Pernikahan", note: "Nama pasangan, warna selaras undangan, dan tanggal acara yang dikunci sejak awal.", thumb: "tumbler", mood: "luxury" },
-  CORPORATE: { name: "Korporat", note: "Logo konsisten sesuai brand guideline, invoice resmi, dan harga bertingkat.", thumb: "notebook", mood: "corporate" },
-  UMKM: { name: "UMKM & HORECA", note: "Biaya per unit efisien, kode QR ke media sosial, dan pesan ulang satu klik.", thumb: "tote", mood: "nusantara" },
+  WEDDING: { name: "Pernikahan", note: "Nama pasangan, warna selaras undangan, dan tanggal acara yang dikunci sejak awal.", thumb: "wedding", mood: "luxury" },
+  CORPORATE: { name: "Korporat", note: "Logo konsisten sesuai brand guideline, invoice resmi, dan harga bertingkat.", thumb: "corporate", mood: "corporate" },
+  UMKM: { name: "UMKM & HORECA", note: "Biaya per unit efisien, kode QR ke media sosial, dan pesan ulang satu klik.", thumb: "umkm", mood: "nusantara" },
 };
 const STEPS = ["Segmen & data diri", "Budget & jumlah", "Gaya & teks", "Ringkasan"];
 
-export function Wizard({ saved, min, start, extra: wanted }: { saved: Profile | null; min: string; start: { segment: Segment | null; budget: number; qty: number; targetDate: string }; extra: Pick<PublicSku, "code" | "name"> | null }) {
+export function Wizard({ saved, min, start, extra: wanted, pack }: { pack: boolean; saved: Profile | null; min: string; start: { segment: Segment | null; budget: number; qty: number; targetDate: string }; extra: Pick<PublicSku, "code" | "name"> | null }) {
   const [step, setStep] = useState(start.segment && saved && (start.segment !== "CORPORATE" || saved.company) ? 1 : 0);
   const [profile, setProfile] = useState(saved);
   const [segment, setSegment] = useState<Segment>(start.segment ?? "WEDDING");
   const [budget, setBudget] = useState(start.budget);
   const [qty, setQty] = useState(start.qty);
   const [targetDate, setTargetDate] = useState(start.targetDate);
-  const [picked, setPicked] = useState("Balanced");
+  const [picked, setPicked] = useState<string>(pack ? FEATURED : "Balanced");
   const [mood, setMood] = useState<Mood>(SEGMENT_INFO[segment].mood);
   const [main, setMain] = useState("");
   const [sub, setSub] = useState("");
@@ -32,7 +33,9 @@ export function Wizard({ saved, min, start, extra: wanted }: { saved: Profile | 
   const [error, setError] = useState("");
   const [extra, setExtra] = useState(wanted);
   const { data, error: allocError, loading } = useAllocation({ budget, qty, targetDate, segment, sku: extra?.code });
-  const tier = data?.tiers.find((t) => t.tier === picked) ?? data?.tiers.at(-1);
+  const best = data?.featured, fits = best && best.total <= budget && best.earliest <= targetDate && (!extra || best.items.some((i) => i.sku.code === extra.code));
+  const options = [...(fits ? [best] : []), ...(data?.tiers ?? [])];
+  const tier = options.find((t) => t.tier === picked) ?? options.at(-1);
   const router = useRouter();
   // Mesin 3D diunduh selagi pelanggan mengisi langkah pertama.
   useEffect(() => { import("@/lib/viewer").catch(() => {}); }, []);
@@ -82,7 +85,7 @@ export function Wizard({ saved, min, start, extra: wanted }: { saved: Profile | 
             <div className="grid gap-4 md:grid-cols-3">
               {SEGMENTS.map((s) => (
                 <button key={s} type="button" aria-pressed={segment === s} onClick={() => { setSegment(s); setMood(SEGMENT_INFO[s].mood); }} className="pick group !rounded-3xl max-md:flex max-md:items-center max-md:gap-4">
-                  <span className="block overflow-hidden rounded-2xl bg-sand-100 max-md:w-28 max-md:shrink-0"><img src={`/thumbs/${SEGMENT_INFO[s].thumb}.webp`} alt="" className="aspect-[4/3] w-full object-cover transition-transform duration-700 group-hover:scale-105" /></span>
+                  <span className="block overflow-hidden rounded-2xl bg-sand-100 max-md:w-28 max-md:shrink-0"><img src={`/packs/${SEGMENT_INFO[s].thumb}.webp`} alt="" className="aspect-[4/3] w-full object-cover transition-transform duration-700 group-hover:scale-105" /></span>
                   <span className="block md:mt-4 md:px-1 md:pb-1"><span className="font-serif text-2xl font-semibold">{SEGMENT_INFO[s].name}</span><span className="mt-1 block text-sm leading-relaxed text-ink-muted">{SEGMENT_INFO[s].note}</span></span>
                 </button>
               ))}
@@ -117,11 +120,11 @@ export function Wizard({ saved, min, start, extra: wanted }: { saved: Profile | 
                     {data.hint.earliest && data.hint.earliest > targetDate && <p className="mt-2">Dengan budget ini, tanggal paling cepat <button type="button" className="font-semibold underline" onClick={() => setTargetDate(data.hint!.earliest!)}>{tanggal(data.hint.earliest)}</button>.</p>}
                   </div>
                 )}
-                {data?.tiers.map((t) => (
+                {options.map((t) => (
                   <button key={t.tier} type="button" aria-pressed={t === tier} onClick={() => setPicked(t.tier)} className="pick w-full !p-4">
                     <span className="flex items-baseline justify-between gap-3"><span className="font-serif text-xl font-semibold">{t.tier}</span><span className="font-mono text-sm font-semibold text-amber">{rupiah(t.perUnit)} / paket</span></span>
                     <span className="mt-2 flex items-center gap-3">
-                      <span className="flex shrink-0 -space-x-3">{t.items.map((i) => <img key={i.sku.code} src={`/thumbs/${i.sku.code}.webp`} alt="" className="size-14 rounded-xl border-2 border-white bg-sand-100 object-cover" />)}</span>
+                      <span className="flex shrink-0 -space-x-3">{t.items.map((i) => <img key={i.sku.code} src={thumbOf(i.sku)} alt="" className="size-14 rounded-xl border-2 border-white bg-sand-100 object-cover" />)}</span>
                       <span className="text-sm leading-snug">{t.items.map((i) => i.sku.name).join(" + ")}<span className="block text-xs text-ink-soft">{t.packaging.name}, total {rupiah(t.total)}</span></span>
                     </span>
                   </button>
@@ -149,7 +152,7 @@ export function Wizard({ saved, min, start, extra: wanted }: { saved: Profile | 
           {step === 3 && tier && <>
             {title("Periksa sebelum masuk Studio", "Semua ini masih bisa diubah sampai Final Proof dikunci.")}
             <div className="mx-auto max-w-2xl overflow-hidden rounded-3xl border border-sand-200 bg-sand-50">
-              <div className="flex bg-sand-100">{tier.items.map((i) => <img key={i.sku.code} src={`/thumbs/${i.sku.code}.webp`} alt={i.sku.name} className="aspect-[4/3] min-w-0 flex-1 object-cover" />)}</div>
+              <div className="flex bg-sand-100">{tier.items.map((i) => <img key={i.sku.code} src={thumbOf(i.sku)} alt={i.sku.name} className="aspect-[4/3] min-w-0 flex-1 object-cover" />)}</div>
               <dl className="divide-y divide-sand-200 px-6 text-sm">
                 {[["Pemesan", [profile?.name, profile?.company].filter(Boolean).join(", ")], ["WhatsApp", profile?.phone], ["Email", profile?.email], ["Segmen", SEGMENT_INFO[segment].name], ["Paket", `${tier.tier}: ${tier.items.map((i) => i.sku.name).join(" + ")}`], ["Kemasan", tier.packaging.name], ["Jumlah", `${qty} paket`], ["Estimasi total", `${rupiah(tier.total)} dari ${rupiah(budget)}`], ["Tiba sebelum", tanggal(targetDate)], ["Teks", [main, sub].filter(Boolean).join(", ")], ["Nuansa", MOOD_INFO[mood].name]].map(([k, v]) => <div key={k} className="flex justify-between gap-6 py-3"><dt className="text-ink-muted">{k}</dt><dd className="min-w-0 break-words text-right font-semibold">{v}</dd></div>)}
               </dl>

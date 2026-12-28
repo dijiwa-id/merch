@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, message } from "@/lib/api";
 import type { Profile } from "@/lib/types";
+import { Consent } from "./Consent";
 import { Notice } from "./ui";
 
 export const saveProfile = (form: HTMLFormElement) => api<Profile>("profile", "PUT", Object.fromEntries(new FormData(form)));
@@ -16,7 +17,10 @@ export const ProfileFields = ({ value, company, short }: { value: Profile | null
     {!short && <label><span className="label">Perusahaan atau usaha{!company && " (opsional)"}</span><input name="company" className="field" required={company} maxLength={120} autoComplete="organization" defaultValue={value?.company} /></label>}
     {!value && <label className={short ? "" : "sm:col-span-2"}><span className="label">{short ? "Kata sandi (minimal 8 karakter)" : "Buat kata sandi (minimal 8 karakter, untuk masuk dan memantau pesanan)"}</span><input name="password" type="password" className="field" required minLength={8} maxLength={200} autoComplete="new-password" /></label>}
     {!short && <label className="sm:col-span-2"><span className="label">Alamat (opsional, mengisi alamat pengiriman otomatis)</span><textarea name="address" className="field" rows={2} maxLength={500} autoComplete="street-address" defaultValue={value?.address} /></label>}
-    <label className="flex gap-3 text-sm leading-relaxed sm:col-span-2"><input type="checkbox" name="consent" value="yes" required defaultChecked={!!value} className="mt-0.5 size-5 shrink-0 accent-ink" /><span>Saya setuju data ini dipakai untuk pesanan, tagihan, dan kabar status lewat WhatsApp atau email.</span></label>
+    <div className="space-y-3 sm:col-span-2">
+      <Consent name="consent" checked={!!value}>Saya setuju data ini dipakai untuk pesanan, tagihan, dan kabar status lewat WhatsApp atau email, sesuai pasal Data pribadi di Syarat & Ketentuan.</Consent>
+      {!value && <Consent name="terms">Saya sudah membaca dan menyetujui Syarat & Ketentuan dijiwa.merch.</Consent>}
+    </div>
   </div>
 );
 

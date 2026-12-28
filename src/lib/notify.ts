@@ -1,11 +1,12 @@
 import "server-only";
 import { after } from "next/server";
+import { cfg } from "./config.ts";
 import { query } from "./db.ts";
 import type { Status } from "./types.ts";
 
 /** Mengirim perubahan status ke n8n setelah respons selesai; kegagalan notifikasi tidak pernah menggagalkan pesanan. */
 export function notify(orderId: string, status: Status) {
-  const url = process.env.N8N_WEBHOOK_URL;
+  const url = cfg("N8N_WEBHOOK_URL");
   if (!url) return;
   after(async () => {
     try {

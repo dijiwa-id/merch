@@ -3,15 +3,17 @@ import Link from "@/components/Link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { api, message } from "@/lib/api";
+import { STATEMENTS, type Content } from "@/lib/content";
 import { printFile } from "@/lib/artwork";
 import { PASS_SCORE } from "@/lib/preflight";
 import type { OrderView } from "@/lib/orders";
 import { TECHNIQUE_LABEL, rupiah, tanggal, type Profile } from "@/lib/types";
 import { ArtPreview } from "./ArtPreview";
+import { Consent } from "./Consent";
 import { Viewer3D, type ViewerHandle } from "./Viewer3D";
 import { Notice } from "./ui";
 
-export function ProofForm({ view, contact }: { view: OrderView; contact: Profile | null }) {
+export function ProofForm({ view, contact, terms, version }: { view: OrderView; contact: Profile | null; terms: Content["documents"]["terms"]; version: string }) {
   const { order, checks } = view;
   const router = useRouter();
   const handles = useRef<Record<string, ViewerHandle | null>>({});
@@ -72,8 +74,10 @@ export function ProofForm({ view, contact }: { view: OrderView; contact: Profile
         </fieldset>
         <fieldset className="space-y-3 border-t border-sand-200 pt-5 text-sm leading-relaxed">
           <legend className="sr-only">Persetujuan</legend>
-          <label className="flex gap-3"><input type="checkbox" name="spelling" value="yes" required className="mt-0.5 size-5 shrink-0 accent-ink" /><span>Ejaan nama, tanggal, dan tautan sudah saya periksa dan benar.</span></label>
-          <label className="flex gap-3"><input type="checkbox" name="color" value="yes" required className="mt-0.5 size-5 shrink-0 accent-ink" /><span>Saya paham warna fisik bisa sedikit berbeda dari layar karena bahan dan mesin.</span></label>
+          <details className="rounded-2xl bg-sand-100 p-4"><summary className="font-semibold">Ketentuan persetujuan proof</summary><ol className="mt-3 max-h-80 space-y-3 overflow-y-auto pr-2" tabIndex={0} aria-label="Isi ketentuan">{terms.map((t, n) => <li key={n}><p className="font-semibold">{n + 1}. {t.title}</p><p className="text-ink-muted">{t.text}</p></li>)}</ol></details>
+          <input type="hidden" name="version" value={version} />
+          {STATEMENTS.map((s) => <Consent key={s.name} name={s.name}>{s.text}</Consent>)}
+          <p className="text-xs text-ink-muted">Centang Anda dicatat bersama nama akun, waktu, dan versi ketentuan sebagai tanda tangan elektronik.</p>
         </fieldset>
         {new Set(order.items.map((i) => `${i.design.main}|${i.design.sub}`)).size > 1 && <Notice tone="warn">Teks tidak sama di semua produk: {order.items.map((i) => `${i.sku.name} “${[i.design.main, i.design.sub].filter(Boolean).join(", ")}”`).join("; ")}. Pastikan ini memang disengaja.</Notice>}
         {low && <Notice tone="warn">Ada desain yang perlu penyesuaian. Proof tetap bisa dikunci, tetapi tim kami akan memeriksanya manual dulu.</Notice>}

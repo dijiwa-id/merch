@@ -14,11 +14,11 @@ const DUMMY = `${"0".repeat(32)}:${"0".repeat(64)}`;
 const taken = (e: any): never => { throw e?.code === "23505" ? new HttpError(409, "Email ini sudah terdaftar. Masuk dengan akun itu, atau pakai email lain.") : e; };
 
 /** Tamu yang mengisi data diri menjadi akun; pesanan dan brand kit-nya ikut karena barisnya sama. */
-export async function register(p: Profile, password: string) {
+export async function register(p: Profile, password: string, version: string) {
   const hashed = await hash(password);
   const user = await ensureUser();
-  const rows = await query("UPDATE users SET name=$2,phone=$3,email=$4,company=$5,address=$6,password_hash=$7,consent_at=NOW() WHERE id=$1 AND password_hash IS NULL RETURNING id",
-    [user.id, p.name, p.phone, p.email, p.company, p.address, hashed]).catch(taken);
+  const rows = await query("UPDATE users SET name=$2,phone=$3,email=$4,company=$5,address=$6,password_hash=$7,terms_version=$8,consent_at=NOW() WHERE id=$1 AND password_hash IS NULL RETURNING id",
+    [user.id, p.name, p.phone, p.email, p.company, p.address, hashed, version]).catch(taken);
   if (!rows.length) throw new HttpError(409, "Akun sudah dibuat. Muat ulang halaman.");
   await startSession(user.id);
 }

@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import { DEFAULTS } from "./content.ts";
+import { PACKAGES } from "./packages.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
@@ -7,7 +10,8 @@ import { PASS_SCORE, adapt, layout, preflight } from "./preflight.ts";
 import { MIN_MARGIN, allocate, earliestDate, quote, type Capacity } from "./pricing.ts";
 import { LAYOUTS, MOODS, SEGMENTS, TECHNIQUES, type Design, type Packaging, type Sku } from "./types.ts";
 
-const seed = JSON.parse(readFileSync(new URL("../../db/seed.json", import.meta.url), "utf8"));
+const own = new URL("../../db/seed.json", import.meta.url); // tidak masuk git; di hasil clone dipakai harga contoh
+const seed = JSON.parse(readFileSync(existsSync(own) ? own : new URL("../../db/seed.example.json", import.meta.url), "utf8"));
 const skus: Sku[] = seed.skus.map((s: Sku) => ({ ...s, id: s.code, is_active: true }));
 const packs: Packaging[] = seed.packagings;
 const idle: Capacity = Object.fromEntries(seed.machines.map((m: { technique: string; daily_capacity: number }) => [m.technique, { daily: m.daily_capacity, backlog: 0 }]));
@@ -37,6 +41,20 @@ test("budget wajar menghasilkan tiga paket (FR-03)", () => {
     assert.equal(allocate({ budget: 15e6, qty: 200, targetDate: "2027-02-15", segment }, skus, packs, idle, from).tiers.length, 3, segment);
 });
 
+test("paket pilihan memakai harga katalog, muat di budget awal hero, dan melepas barang yang tidak tersedia", () => {
+  for (const segment of ["WEDDING", "CORPORATE", "UMKM"] as const) {
+    const brief = { budget: 30e6, qty: 200, targetDate: "2027-02-15", segment }, { featured: f } = allocate(brief, skus, packs, idle, from), pack = PACKAGES[segment];
+    assert.deepEqual([f!.lines.map((l) => l.sku.code), f!.packaging.code], [pack.slots.map((s) => s.sku), pack.packaging]);
+    assert.equal(f!.total, quote(f!.lines, f!.packaging, 200).total);
+    assert.ok(f!.total <= DEFAULTS.hero.budget, `${segment} ${f!.total}`);
+    assert.ok(existsSync(new URL(`../../public/models/${pack.box}.glb`, import.meta.url)) && existsSync(new URL(`../../public/packs/${segment.toLowerCase()}.webp`, import.meta.url)));
+    const off = (n: number, change: object) => allocate(brief, skus.map((s) => (pack.slots.slice(0, n).some((x) => x.sku === s.code) ? { ...s, ...change } : s)), packs, idle, from).featured;
+    assert.deepEqual(off(1, { is_active: false })!.lines.map((l) => l.sku.code), pack.slots.slice(1).map((s) => s.sku));
+    assert.equal(off(1, { stock: 10 })!.lines.length, 2);
+    assert.equal(off(2, { is_active: false }), null, "satu barang bukan paket");
+  }
+});
+
 test("produk pilihan dari katalog ada di setiap paket", () => {
   for (const sku of skus) {
     const { tiers } = allocate({ budget: 50e6, qty: 200, targetDate: "2027-06-01", segment: "WEDDING", sku: sku.code }, skus, packs, idle, from);
@@ -64,7 +82,7 @@ test("semua konsep pustaka lolos preflight di semua produk dan teknik setelah di
 
 test("elemen tidak pernah keluar dari safe zone", () => {
   const art = { id: "x", width: 1900, height: 1900, ai: true };
-  for (const sku of skus) for (const lay of LAYOUTS) for (const qr of ["", "https://dijiwa.id/x"]) for (const over of [{}, { logo: art }, { logo: art, main: "", sub: "" }]) {
+  for (const sku of skus) for (const lay of LAYOUTS) for (const qr of ["", "https://dijiwa.web.id/x"]) for (const over of [{}, { logo: art }, { logo: art, main: "", sub: "" }]) {
     const l = layout(design({ layout: lay, pattern: "deco", qr, ...over }), sku.print_area_spec);
     for (const b of [l.main, l.sub, l.mark, l.qr]) if (b) {
       assert.ok(b.h > 0 && b.x >= l.safe.x - 1e-6 && b.y >= l.safe.y - 1e-6, `${sku.code} ${lay}`);
@@ -86,7 +104,7 @@ test("preflight menangkap desain bermasalah", () => {
   assert.ok(preflight(design({ ink: "#1A1A1D" }), area, "UV_PRINT", null).score < PASS_SCORE, "kontras");
   assert.ok(preflight(design({ main: "" }), area, "UV_PRINT", null).score < PASS_SCORE, "kosong");
   assert.ok(preflight(design({ logo: { id: "x", width: 60, height: 60 } }), area, "UV_PRINT", null).score < PASS_SCORE, "logo");
-  assert.ok(preflight(design({ qr: "https://dijiwa.id/" }), area, "EMBOSS", null).score < PASS_SCORE, "qr emboss");
+  assert.ok(preflight(design({ qr: "https://dijiwa.web.id/" }), area, "EMBOSS", null).score < PASS_SCORE, "qr emboss");
   assert.ok(TECHNIQUES.length === seed.machines.length);
 });
 

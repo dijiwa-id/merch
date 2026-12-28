@@ -7,7 +7,7 @@ const STATES = ["PENDING", "PUBLISHED", "HIDDEN"] as const;
 export type Testimonial = { id: string; order_id: string | null; sku_code: string; name: string; role: string; quote: string; rating: number; status: (typeof STATES)[number]; created_at: Date };
 
 /** Untuk beranda: testimoni asli lebih dulu, contoh hanya mengisi tempat yang masih kosong. */
-export const published = () => query<Testimonial>("SELECT * FROM testimonials WHERE status='PUBLISHED' ORDER BY order_id IS NULL, created_at DESC, id LIMIT 3");
+export const published = () => query<Testimonial & { thumb: string }>("SELECT t.*, COALESCE(s.image, '/thumbs/' || COALESCE(s.model, t.sku_code) || '.webp') AS thumb FROM testimonials t LEFT JOIN skus s ON s.code=t.sku_code WHERE t.status='PUBLISHED' ORDER BY t.order_id IS NULL, t.created_at DESC, t.id LIMIT 3");
 export const testimonialOf = async (orderId: string) => (await query<Testimonial>("SELECT * FROM testimonials WHERE order_id=$1", [orderId]))[0];
 
 /** Satu testimoni per pesanan selesai; setiap perubahan diperiksa admin lagi sebelum tampil. */

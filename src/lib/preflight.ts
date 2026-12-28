@@ -86,7 +86,7 @@ export const contrast = (a: string, b: string) => {
 };
 
 /** Jumlah modul QR untuk teks byte pada koreksi M, versi 1-10. Kosong berarti terlalu panjang. */
-export const qrModules = (text: string) => {
+const qrModules = (text: string) => {
   const v = [14, 26, 42, 62, 84, 106, 122, 152, 180, 213].findIndex((cap) => new TextEncoder().encode(text).length <= cap);
   return v < 0 ? null : 21 + v * 4;
 };

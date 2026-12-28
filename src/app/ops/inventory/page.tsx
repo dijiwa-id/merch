@@ -1,0 +1,46 @@
+import Link from "@/components/Link";
+import { ADMIN_NAV, Shell } from "@/components/ui";
+import { catalog } from "@/lib/orders";
+import { quote } from "@/lib/pricing";
+import { adminPage } from "@/lib/session";
+import { rupiah, thumbOf } from "@/lib/types";
+
+export const metadata = { title: "Inventory" };
+const STATES = { "": "Semua status", active: "Dijual", hidden: "Tidak dijual", low: "Stok menipis", untracked: "Stok tidak dilacak" };
+
+export default async function Inventory({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  await adminPage();
+  const { q = "", category = "", state = "" } = await searchParams;
+  const { skus } = await catalog();
+  const low = (s: (typeof skus)[number]) => s.stock !== null && (s.stock <= s.min_stock || s.stock < s.moq);
+  const find = String(q).trim().toLowerCase();
+  const rows = skus.filter((s) => (!category || s.category === category) && (!find || `${s.name} ${s.code} ${s.category}`.toLowerCase().includes(find))
+    && (state === "active" ? s.is_active : state === "hidden" ? !s.is_active : state === "low" ? low(s) : state === "untracked" ? s.stock === null : true));
+  const worth = skus.reduce((n, s) => n + Math.max(0, s.stock ?? 0) * s.base_hpp, 0);
+  return (
+    <Shell title="Inventory" nav={ADMIN_NAV} meta="Satu tempat untuk spesifikasi, HPP, margin, stok, dan model 3D semua produk.">
+      <dl className="mb-5 grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">{[["Produk dijual", `${skus.filter((s) => s.is_active).length} dari ${skus.length}`], ["Stok dilacak", `${skus.filter((s) => s.stock !== null).length} produk`], ["Stok menipis", String(skus.filter(low).length)], ["Nilai stok (HPP dasar)", rupiah(worth)]].map(([k, v]) => <div key={k} className="card !rounded-3xl p-5"><dt className="text-sm text-ink-muted">{k}</dt><dd className="mt-1 font-serif text-3xl font-semibold lining-nums">{v}</dd></div>)}</dl>
+      <form className="mb-5 grid gap-3 sm:grid-cols-[2fr_1fr_1fr_auto]">
+        <input name="q" type="search" defaultValue={q} aria-label="Cari produk" placeholder="Cari nama, kode, atau kategori" className="field" />
+        <select name="category" defaultValue={category} aria-label="Kategori" className="field"><option value="">Semua kategori</option>{[...new Set(skus.map((s) => s.category))].sort().map((c) => <option key={c}>{c}</option>)}</select>
+        <select name="state" defaultValue={state} aria-label="Status" className="field">{Object.entries(STATES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        <button className="btn-line">Terapkan</button>
+      </form>
+      {rows.length === 0 ? <p className="card p-10 text-center text-sm text-ink-muted">Tidak ada produk yang cocok.</p> : (
+        <div className="card overflow-x-auto"><table className="w-full min-w-4xl text-sm">
+          <thead className="border-b border-sand-200 bg-sand-50"><tr>{["Produk", "Kategori", "HPP dasar", "Margin", "Harga jual", "MOQ", "Stok", "Status"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
+          <tbody className="divide-y divide-sand-200">{rows.map((s) => (
+            <tr key={s.id}>
+              <td className="td"><Link href={`/ops/inventory/${s.id}`} className="flex items-center gap-3 font-semibold underline-offset-4 hover:underline"><img src={thumbOf(s)} alt="" loading="lazy" className="size-12 shrink-0 rounded-xl bg-sand-100 object-cover" /><span>{s.name}<span className="block font-mono text-xs font-normal text-ink-soft">{s.code}</span></span></Link></td>
+              <td className="td">{s.category}</td><td className="td whitespace-nowrap font-mono">{rupiah(s.base_hpp)}</td><td className="td font-mono">{s.margin_pct}%</td>
+              <td className="td whitespace-nowrap font-mono">{rupiah(quote([{ sku: s, technique: s.techniques[0]!.code, size: s.sizes[0]!.label }], { code: "", name: "", hpp: 0 }, s.moq).perUnit)}</td><td className="td font-mono">{s.moq}</td>
+              <td className={`td whitespace-nowrap ${s.stock === null ? "text-ink-soft" : `font-mono font-semibold ${s.stock < 0 ? "text-bad" : low(s) ? "text-amber" : ""}`}`}>{s.stock === null ? "Tidak dilacak" : `${s.stock} pcs`}</td>
+              <td className={`td font-semibold ${s.is_active ? "text-ok" : "text-ink-soft"}`}>{s.is_active ? "Dijual" : "Tidak dijual"}</td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      )}
+      <p className="mt-3 text-xs text-ink-soft">Harga jual per pcs pada jumlah minimal, belum termasuk kemasan.</p>
+    </Shell>
+  );
+}

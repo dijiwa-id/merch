@@ -3,6 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import sharp from "sharp";
 import { isMono } from "./artwork.ts";
 import { MOOD_INFO } from "./concepts.ts";
+import { cfg } from "./config.ts";
 import type { AiImage, ImageModel } from "./credits.ts";
 import { query } from "./db.ts";
 import { saveImage } from "./files.ts";
@@ -10,7 +11,7 @@ import { HttpError } from "./http.ts";
 import type { OrderItem } from "./types.ts";
 
 const KEY = { gemini: "GEMINI_API_KEY", openai: "OPENAI_API_KEY", claude: "ANTHROPIC_API_KEY" } as const;
-export const imageModels = () => (Object.keys(KEY) as ImageModel[]).filter((m) => process.env[KEY[m]]);
+export const imageModels = () => (Object.keys(KEY) as ImageModel[]).filter((m) => cfg(KEY[m]));
 
 const TIMEOUT = 180_000;
 const refused = () => new HttpError(422, "Deskripsi ini ditolak filter keamanan penyedia AI. Ubah deskripsinya. Kredit tidak terpotong.");
@@ -35,7 +36,7 @@ async function post(url: string, headers: Record<string, string>, payload: objec
 
 const draw: Record<ImageModel, (text: string) => Promise<Buffer>> = {
   async gemini(text) {
-    const out = await post("https://generativelanguage.googleapis.com/v1beta/interactions", { "x-goog-api-key": process.env.GEMINI_API_KEY!, "Api-Revision": "2026-05-20" }, {
+    const out = await post("https://generativelanguage.googleapis.com/v1beta/interactions", { "x-goog-api-key": cfg("GEMINI_API_KEY"), "Api-Revision": "2026-05-20" }, {
       model: "gemini-nano-banana-3", input: text,
       response_format: { type: "image", background: "transparent", mime_type: "image/png", aspect_ratio: "1:1", image_size: "2K" },
     });
@@ -44,12 +45,12 @@ const draw: Record<ImageModel, (text: string) => Promise<Buffer>> = {
     return Buffer.from(image.data, "base64");
   },
   async openai(text) {
-    const out = await post("https://api.openai.com/v1/images/generations", { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+    const out = await post("https://api.openai.com/v1/images/generations", { Authorization: `Bearer ${cfg("OPENAI_API_KEY")}` },
       { model: "gpt-image-2.6-flare", prompt: text, n: 1, size: "2048x2048", quality: "medium", background: "transparent", output_format: "png" });
     return Buffer.from(out.data[0].b64_json, "base64");
   },
   async claude(text) {
-    const res = await new Anthropic({ timeout: TIMEOUT, maxRetries: 1 }).beta.messages.create({
+    const res = await new Anthropic({ apiKey: cfg("ANTHROPIC_API_KEY"), timeout: TIMEOUT, maxRetries: 1 }).beta.messages.create({
       model: "claude-opus-5-6", max_tokens: 16_000, output_config: { effort: "medium" },
       betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
       system: 'You are an illustrator who draws in SVG. Reply with one complete <svg viewBox="0 0 1024 1024"> document and nothing else. Use only paths, basic shapes, groups and gradients, with no background rectangle. Keep it under 150 elements.',

@@ -1,14 +1,16 @@
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
-import { CopyLink, GoButton, PrintButton, TestimonialForm } from "@/components/actions";
-import { Badge, Notice, Shell, Wordmark } from "@/components/ui";
+import { CopyLink, GoButton, TestimonialForm } from "@/components/actions";
+import { Badge, Notice, Shell } from "@/components/ui";
+import { getContent } from "@/lib/cms";
 import { query } from "@/lib/db";
 import { isUuid } from "@/lib/http";
-import { eventsOf, getOrder, proofsOf } from "@/lib/orders";
+import { cancelCost } from "@/lib/legal";
+import { approvalOf, eventsOf, getOrder, proofsOf } from "@/lib/orders";
 import { syncPayments, type Payment } from "@/lib/payments";
 import { getUser } from "@/lib/session";
 import { testimonialOf } from "@/lib/testimonials";
-import { STATUSES, STATUS_LABEL, TECHNIQUE_LABEL, isEditable, rupiah, tanggal } from "@/lib/types";
+import { STATUSES, STATUS_LABEL, TECHNIQUE_LABEL, isEditable, rupiah, tanggal, thumbOf } from "@/lib/types";
 
 export const metadata = { title: "Detail pesanan", robots: { index: false } };
 const PUBLIC_STEPS = STATUSES.slice(2);
@@ -24,36 +26,39 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const story = owner && o.status === "DONE" ? await testimonialOf(id) : undefined;
   const at = STATUSES.indexOf(o.status);
   const dp = Math.ceil(o.total_price / 2);
+  const legal = (await approvalOf(id)).terms?.legal, cancel = owner && legal ? cancelCost(legal.fees, o.status, o.total_price, payments.reduce((n, p) => n + p.amount, 0)) : null;
+  const { documents: company } = await getContent();
   const due = o.status === "PROOF_LOCKED" ? { label: "Bayar DP 50%", amount: dp, note: "Slot mesin baru terkunci setelah DP diterima." } : o.status === "QC_APPROVED" ? { label: "Bayar pelunasan", amount: o.total_price - dp, note: "Barang sudah lolos QC dan dikirim setelah pelunasan." } : null;
   return (
     <Shell title={o.order_number} meta={<span className="flex flex-wrap items-center gap-3"><Badge status={o.status} /><span>{o.qty} paket, tiba sebelum {tanggal(o.target_date)}</span></span>}>
-      <div className="mb-4 hidden print:block"><Wordmark /><h1 className="mt-3 font-serif text-3xl font-semibold">Final Proof {o.order_number}</h1></div>
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px] print:block">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-5">
           {isEditable(o.status) && <Notice tone="warn">Desain belum dikunci. <Link className="font-semibold underline" href={`/studio/canvas/${o.id}`}>Lanjutkan di Studio</Link></Notice>}
           {o.items.map((i) => {
             const p = proofs.find((x) => x.item_id === i.id), a = i.sku.print_area_spec;
             return (
-              <article key={i.id} className="card break-inside-avoid p-5">
+              <article key={i.id} className="card p-5">
                 <div className="grid gap-5 sm:grid-cols-2">
-                  <img src={p?.mockup_url ?? `/thumbs/${i.sku.code}.webp`} alt={`Mockup ${i.sku.name}`} className="aspect-square w-full rounded-2xl bg-sand-100 object-contain" />
+                  <img src={p?.mockup_url ?? thumbOf(i.sku)} alt={`Mockup ${i.sku.name}`} className="aspect-square w-full rounded-2xl bg-sand-100 object-contain" />
                   <div>
                     <h2 className="font-serif text-2xl font-semibold">{i.sku.name}</h2>
                     {p && <div className="my-4 rounded-2xl p-3" style={{ background: i.technique === "LASER_ENGRAVE" || i.technique === "EMBOSS" ? "#fff" : (i.sku.surface ?? i.design.productColor) }}><img src={p.print_file_url} alt="Artwork siap cetak" className="mx-auto max-h-64 max-w-full" /></div>}
                     <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-1.5 text-sm"><dt className="text-ink-muted">Teks</dt><dd className="font-semibold">{[i.design.main, i.design.sub].filter(Boolean).join(", ")}</dd>{i.design.qr && <><dt className="text-ink-muted">QR</dt><dd className="break-all">{i.design.qr}</dd></>}<dt className="text-ink-muted">Teknik</dt><dd>{TECHNIQUE_LABEL[i.technique]}, {i.size}</dd><dt className="text-ink-muted">Area cetak</dt><dd>{a.width_mm} × {a.height_mm} mm + bleed {a.bleed_mm} mm, {a.min_dpi} DPI</dd></dl>
-                    {p && <a href={p.print_file_url} download={`${o.order_number}-${i.sku.code}.png`} className="mt-4 inline-block text-sm font-semibold text-amber underline underline-offset-4 print:hidden">Unduh artwork PNG</a>}
+                    {p && <a href={p.print_file_url} download={`${o.order_number}-${i.sku.code}.png`} className="mt-4 inline-block text-sm font-semibold text-amber underline underline-offset-4">Unduh artwork PNG</a>}
                   </div>
                 </div>
               </article>
             );
           })}
-          {proofs.length > 0 && <p className="text-sm leading-relaxed text-ink-muted">Ejaan dan toleransi warna disetujui pelanggan pada {tanggal(new Date(proofs[0]!.created_at).toISOString())}. Warna fisik bisa sedikit berbeda dari layar karena bahan dan mesin.</p>}
+          {proofs.length > 0 && <p className="text-sm leading-relaxed text-ink-muted">Final Proof disetujui pelanggan pada {tanggal(new Date(proofs[0]!.created_at).toISOString())}. Warna fisik bisa sedikit berbeda dari layar karena bahan dan mesin.</p>}
         </div>
 
-        <div className="space-y-5 print:hidden">
+        <div className="space-y-5">
           <div className="card space-y-4 p-5">
-            {due ? <><p className="text-sm text-ink-muted">{due.label}</p><p className="font-serif text-4xl font-semibold">{rupiah(due.amount)}</p><p className="text-sm text-ink-muted">{due.note}</p><GoButton path={`orders/${o.id}/pay`}>{due.label}</GoButton><p className="text-xs text-ink-soft">QRIS, transfer bank, e-wallet, atau kartu. Sudah membayar? Muat ulang halaman ini untuk melihat status terbaru.</p></> : <><p className="text-sm text-ink-muted">Total pesanan</p><p className="font-serif text-4xl font-semibold">{rupiah(o.total_price)}</p></>}
+            {due ? <><p className="text-sm text-ink-muted">{due.label}</p><p className="font-serif text-4xl font-semibold">{rupiah(due.amount)}</p><p className="text-sm text-ink-muted">{due.note}</p><GoButton path={`orders/${o.id}/pay`}>{due.label}</GoButton>{legal && <p className="text-xs leading-relaxed text-ink-muted">Dengan membayar, Anda melanjutkan pesanan sesuai <Link href={`/orders/${o.id}/terms`} className="font-semibold text-amber underline underline-offset-4">Syarat & Ketentuan</Link> yang sudah Anda setujui.</p>}<p className="text-xs text-ink-soft">QRIS, transfer bank, e-wallet, atau kartu. Sudah membayar? Muat ulang halaman ini untuk melihat status terbaru.</p></> : <><p className="text-sm text-ink-muted">Total pesanan</p><p className="font-serif text-4xl font-semibold">{rupiah(o.total_price)}</p></>}
             {payments.length > 0 && <ul className="space-y-2 border-t border-sand-200 pt-4 text-sm">{payments.map((p) => <li key={p.id} className="flex justify-between gap-3"><span>{p.kind === "DP" ? "DP" : "Pelunasan"} {rupiah(p.amount)}</span><Link href={`/invoice/${p.id}`} className="font-semibold text-amber underline underline-offset-4">Invoice</Link></li>)}</ul>}
+            {cancel && <details className="border-t border-sand-200 pt-4 text-sm"><summary className="font-semibold">Membatalkan pesanan</summary>
+              <p className="mt-2 leading-relaxed text-ink-muted">Biaya pembatalan di tahap ini paling banyak {cancel.percent}% dari total, yaitu {rupiah(cancel.fee)}. Yang dikembalikan minimal {rupiah(cancel.refund)}. Kirim permintaan ke <a className="font-semibold text-ink underline" href={`mailto:${company.email}?subject=${encodeURIComponent(`Pembatalan ${o.order_number}`)}`}>{company.email}</a>.</p></details>}
             {o.tracking_number && <p className="border-t border-sand-200 pt-4 text-sm">Nomor resi <strong className="font-mono">{o.tracking_number}</strong></p>}
           </div>
           {owner && o.status === "DONE" && <TestimonialForm orderId={o.id} old={story} name={user.profile?.name ?? ""} />}
@@ -73,11 +78,12 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             </ol>
           )}
           <div className="flex flex-wrap gap-2">
-            {proofs.length > 0 && <PrintButton>Unduh proof PDF</PrintButton>}
+            {proofs.length > 0 && <Link href={`/orders/${o.id}/proof`} className="btn">Final Proof PDF</Link>}
+            {legal && <Link href={`/orders/${o.id}/terms`} className="btn-line">Ketentuan pesanan</Link>}
             <CopyLink />
             {owner && !isEditable(o.status) && <GoButton line path={`orders/${o.id}/reorder`}>Pesan ulang</GoButton>}
           </div>
-          {proofs.length > 0 && <p className="text-xs text-ink-soft">Di jendela cetak, pilih “Simpan sebagai PDF”. Siapa pun yang punya tautan ini bisa melihat status pesanan.</p>}
+          {proofs.length > 0 && <p className="text-xs text-ink-soft">Siapa pun yang punya tautan ini bisa melihat status pesanan.</p>}
         </div>
       </div>
     </Shell>

@@ -19,11 +19,15 @@ export type Sku = {
   surface: string | null; tintable: boolean;
   moq: number; base_hpp: number; margin_pct: number; reject_buffer_pct: number;
   print_area_spec: PrintArea; lead_time_days: number; is_active: boolean;
+  /** Kode berkas model 3D. */ model: string; /** Alamat GLB unggahan; null = model bawaan. */ model_file: string | null; image: string | null;
+  /** null = tidak dilacak. */ stock: number | null; min_stock: number;
 };
 /** SKU tanpa angka biaya: satu-satunya bentuk yang boleh sampai ke browser pelanggan. */
-export type PublicSku = Omit<Sku, "base_hpp" | "margin_pct" | "reject_buffer_pct" | "techniques" | "sizes"> & {
-  techniques: Technique[]; sizes: string[];
+export type PublicSku = Omit<Sku, "base_hpp" | "margin_pct" | "reject_buffer_pct" | "stock" | "min_stock" | "techniques" | "sizes"> & {
+  techniques: Technique[]; sizes: string[]; soldOut: boolean;
 };
+export const thumbOf = (s: Pick<Sku, "model" | "image">) => s.image ?? `/thumbs/${s.model}.webp`;
+export const modelOf = (s: Pick<Sku, "model" | "model_file">) => s.model_file ?? `/models/${s.model}.glb`;
 export type Packaging = { code: string; name: string; hpp: number };
 
 export const STATUSES = ["DRAFT", "DESIGNING", "PROOF_LOCKED", "DP_PAID", "PREFLIGHT", "PRODUCTION", "QC_APPROVED", "FINAL_PAID", "DISPATCHED", "DONE"] as const;
@@ -39,6 +43,8 @@ export type Mood = (typeof MOODS)[number];
 export const PATTERNS = ["none", "deco", "facet", "botanical", "kawung", "floral", "arabesque", "celestial", "sunburst", "mendung", "terrazzo", "parang", "truntum", "songket", "rattan", "guilloche", "wave", "quatrefoil", "hexagon", "herringbone", "palm"] as const;
 export const LAYOUTS = ["center", "band", "frame", "plaque", "arch", "medallion"] as const;
 export const FONTS = ["serif", "sans", "mono", "script", "roman"] as const;
+export const PATTERN_LABEL: Record<(typeof PATTERNS)[number], string> = { none: "Polos", deco: "Art deco", facet: "Faset", botanical: "Daun", kawung: "Kawung", floral: "Bunga", arabesque: "Arabesque", celestial: "Bintang", sunburst: "Sinar", mendung: "Megamendung", terrazzo: "Terrazzo", parang: "Parang", truntum: "Truntum", songket: "Songket", rattan: "Anyam rotan", guilloche: "Guilloche", wave: "Gelombang", quatrefoil: "Kisi kelopak", hexagon: "Segi enam", herringbone: "Tulang ikan", palm: "Palem" };
+export const FONT_LABEL: Record<(typeof FONTS)[number], string> = { serif: "Klasik", sans: "Modern", mono: "Teknis", script: "Tulisan tangan", roman: "Romawi" };
 
 export type Design = {
   main: string; sub: string; mood: Mood;
@@ -60,3 +66,4 @@ export type Order = {
 export const rupiah = (n: number) => "Rp " + Math.round(n).toLocaleString("id-ID");
 export const tanggal = (iso: string) =>
   new Date(iso.length === 10 ? iso + "T00:00:00Z" : iso).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric", timeZone: iso.length === 10 ? "UTC" : "Asia/Jakarta" });
+export const waktu = (iso: string) => `${tanggal(iso)}, ${new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" })} WIB`;

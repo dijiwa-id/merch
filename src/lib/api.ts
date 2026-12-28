@@ -1,4 +1,4 @@
-export class ApiError extends Error {
+class ApiError extends Error {
   constructor(message: string, public data: Record<string, any>) { super(message); }
 }
 /** Memanggil API sendiri; objek dikirim sebagai JSON, FormData apa adanya. */
@@ -11,3 +11,5 @@ export async function api<T = any>(path: string, method = "POST", payload?: obje
   return data;
 }
 export const message = (e: unknown) => (e instanceof Error ? e.message : "Terjadi kesalahan.");
+/** Di alamat http, `navigator.clipboard` tidak ada; karena async, itu menjadi penolakan yang bisa ditangani pemanggil. */
+export const copy = async (text: string) => navigator.clipboard.writeText(text);

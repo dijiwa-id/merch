@@ -4,7 +4,7 @@ import { TECHNIQUE_LABEL, tanggal } from "@/lib/types";
 import { Advance } from "./actions";
 import { Badge } from "./ui";
 
-export const Job = ({ o }: { o: OpsOrder }) => (
+const Job = ({ o }: { o: OpsOrder }) => (
   <article className="card grid gap-6 p-5 lg:grid-cols-[minmax(0,1fr)_320px]">
     <div>
       <div className="flex flex-wrap items-center gap-3"><h2 className="font-mono text-lg font-semibold">{o.order_number}</h2><Badge status={o.status} /><span className="text-sm text-ink-muted">Tiba sebelum {tanggal(o.target_date)}</span></div>

@@ -62,7 +62,7 @@ export function DotField({ motif, tint, stage }: { motif: Motif; tint: string; s
 
     const still = matchMedia("(prefers-reduced-motion: reduce)");
     const mark = new Image();
-    let now: Motif = "none", before: Motif = "none", began = 0, frame = 0, visible = true, w = 0, h = 0, moved = -1e9, x = 0, y = 0, tx = 0, ty = 0, heat = 0, cx = 0, cy = 0;
+    let now: Motif = "none", before: Motif = "none", began = 0, frame = 0, visible = true, w = 0, h = 0, moved = -1e9, x = 0, y = 0, tx = 0, ty = 0, heat = 0, cx = 0, cy = 0, hue: number[] | null = null, goal = [0, 0, 0];
 
     /** Satu texel per titik: R motif sekarang, G motif sebelumnya, B teratai logo. */
     const paint = () => {
@@ -97,6 +97,8 @@ export function DotField({ motif, tint, stage }: { motif: Motif; tint: string; s
       // Tanpa kursor (HP atau diam), sorotan berkelana pelan di sekitar produk.
       if (ms - moved > 4000) { tx = cx + Math.cos(t * 0.23) * w * 0.3; ty = cy + Math.sin(t * 0.31) * h * 0.3; }
       x += (tx - x) * 0.07; y += (ty - y) * 0.07; heat += ((moving ? 1 : 0) - heat) * 0.05;
+      hue = hue && moving ? hue.map((v, i) => v + (goal[i]! - v) * 0.035) : goal; // seirama dengan warna latar hero
+      gl.uniform3f(at.tint, hue[0]!, hue[1]!, hue[2]!);
       gl.uniform2f(at.pointer, x, y); gl.uniform1f(at.heat, heat); gl.uniform1f(at.time, moving ? t : 0); gl.uniform1f(at.reveal, 1 - (1 - k) ** 3);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (moving) wake();
@@ -106,7 +108,7 @@ export function DotField({ motif, tint, stage }: { motif: Motif; tint: string; s
     change.current = (next, color) => {
       if (next !== now) { before = now; now = next; began = performance.now(); }
       const n = parseInt(color.slice(1), 16);
-      gl.uniform3f(at.tint, (n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
+      goal = [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
       paint();
     };
     const move = (e: PointerEvent) => { if (e.pointerType === "touch") return; const b = host.getBoundingClientRect(); tx = e.clientX - b.left; ty = e.clientY - b.top; moved = performance.now(); };

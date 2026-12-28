@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DATA_DIR, query } from "./db.ts";
+import { GLB_MIME, checkGlb } from "./glb.ts";
 import { HttpError } from "./http.ts";
 
 const DIR = path.join(DATA_DIR, "files");
@@ -25,18 +26,29 @@ export function sniff(b: Buffer): { mime: string; width: number; height: number 
   return null;
 }
 
+const store = async (data: Buffer, mime: string, width = 0, height = 0) => {
+  const id = randomUUID();
+  // shortcut: berkas di disk lokal, pindah ke S3/R2 saat server lebih dari satu.
+  await mkdir(DIR, { recursive: true });
+  await writeFile(path.join(DIR, id), data);
+  await query("INSERT INTO files (id,mime,width,height) VALUES ($1,$2,$3,$4)", [id, mime, width, height]);
+  return id;
+};
+export async function saveModel(input: unknown) {
+  if (!(input instanceof File)) throw new HttpError(400, "Berkas model belum dipilih.");
+  if (input.size > 20 * 1048576) throw new HttpError(413, "Ukuran model maksimal 20 MB.");
+  const data = Buffer.from(await input.arrayBuffer());
+  checkGlb(data);
+  return store(data, GLB_MIME);
+}
+
 export async function saveImage(input: unknown, maxMb: number) {
   if (!(input instanceof File)) throw new HttpError(400, "Berkas gambar belum dipilih.");
   if (input.size > maxMb * 1048576) throw new HttpError(413, `Ukuran berkas maksimal ${maxMb} MB.`);
   const data = Buffer.from(await input.arrayBuffer());
   const info = sniff(data);
   if (!info || !info.width || !info.height) throw new HttpError(415, "Gunakan gambar PNG, JPG, atau WebP.");
-  const id = randomUUID();
-  // shortcut: berkas di disk lokal, pindah ke S3/R2 saat server lebih dari satu.
-  await mkdir(DIR, { recursive: true });
-  await writeFile(path.join(DIR, id), data);
-  await query("INSERT INTO files (id,mime,width,height) VALUES ($1,$2,$3,$4)", [id, info.mime, info.width, info.height]);
-  return { id, ...info };
+  return { id: await store(data, info.mime, info.width, info.height), ...info };
 }
 
 export async function getFile(id: string) {

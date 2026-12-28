@@ -512,10 +512,9 @@ def ao(obs, reach):
         me.color_attributes.active_color = me.color_attributes["Col"]
 
 
-def export(key, reach=3.0):
+def export(key, reach=3.0, prints=1):
     obs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
-    prints = [o for o in obs if o.name == "print"]
-    assert len(prints) == 1, f"{key}: needs exactly one print mesh"
+    assert sum(o.name == "print" for o in obs) == prints, f"{key}: needs exactly {prints} print mesh"
     ao(obs, reach)
     # One draw call per material.
     groups = {}

@@ -1,3 +1,4 @@
+import { PACKAGES } from "./packages.ts";
 import type { Packaging, Segment, Sku, Technique } from "./types.ts";
 
 export const MIN_MARGIN = 30;
@@ -11,41 +12,52 @@ const volumeCut = (qty: number) => (qty >= 500 ? 10 : qty >= 300 ? 7 : qty >= 10
 
 export const unitsToProduce = (sku: Sku, qty: number) => Math.ceil(qty * (1 + sku.reject_buffer_pct / 100));
 
-export function quote(lines: Line[], packaging: Packaging, qty: number) {
+/** Stok yang tidak dilacak selalu cukup. */
+export const inStock = (sku: Sku, qty: number) => sku.stock == null || unitsToProduce(sku, qty) <= sku.stock;
+
+function lineQuote({ sku, technique, size }: Line, qty: number) {
+  const t = sku.techniques.find((x) => x.code === technique);
+  const s = sku.sizes.find((x) => x.label === size);
+  if (!t || !s) throw new Error(`Kombinasi tidak tersedia untuk ${sku.name}`);
+  const cost = unitsToProduce(sku, qty) * (sku.base_hpp + t.hpp + s.hpp) + t.setup_fee;
+  return { cost, price: cost / (1 - Math.max(MIN_MARGIN, sku.margin_pct - volumeCut(qty)) / 100) };
+}
+function sum(parts: { cost: number; price: number }[], packaging: Packaging, qty: number) {
   let cost = packaging.hpp * qty;
   let price = cost / (1 - PACKAGING_MARGIN / 100);
-  for (const { sku, technique, size } of lines) {
-    const t = sku.techniques.find((x) => x.code === technique);
-    const s = sku.sizes.find((x) => x.label === size);
-    if (!t || !s) throw new Error(`Kombinasi tidak tersedia untuk ${sku.name}`);
-    const lineCost = unitsToProduce(sku, qty) * (sku.base_hpp + t.hpp + s.hpp) + t.setup_fee;
-    cost += lineCost;
-    price += lineCost / (1 - Math.max(MIN_MARGIN, sku.margin_pct - volumeCut(qty)) / 100);
-  }
+  for (const p of parts) { cost += p.cost; price += p.price; }
   const perUnit = Math.ceil(price / qty / 100) * 100;
   const total = perUnit * qty;
   return { perUnit, total, cost: Math.round(cost), marginPct: (1 - cost / total) * 100 };
 }
+export const quote = (lines: Line[], packaging: Packaging, qty: number) => sum(lines.map((l) => lineQuote(l, qty)), packaging, qty);
 
 export type Capacity = Record<string, { daily: number; backlog: number }>;
 
 export const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
 export const addDays = (iso: string, days: number) => new Date(Date.parse(iso + "T00:00:00Z") + days * 864e5).toISOString().slice(0, 10);
 
-/** Tanggal tiba paling cepat, dengan antrean mesin yang sudah dibayar diperhitungkan. */
-export function earliestDate(lines: Line[], qty: number, capacity: Capacity, from = today()) {
-  const load: Record<string, number> = {};
-  for (const l of lines) load[l.technique] = (load[l.technique] ?? 0) + unitsToProduce(l.sku, qty);
-  const machineDays = Math.max(...Object.entries(load).map(([t, units]) => Math.ceil((units + capacity[t]!.backlog) / capacity[t]!.daily)));
-  return addDays(from, Math.max(...lines.map((l) => l.sku.lead_time_days)) + machineDays + SHIPPING_DAYS);
+function daysNeeded(lines: Line[], qty: number, capacity: Capacity) {
+  let machine = 0, lead = 0;
+  for (const { sku, technique } of lines) {
+    let units = capacity[technique]!.backlog;
+    for (const l of lines) if (l.technique === technique) units += unitsToProduce(l.sku, qty);
+    machine = Math.max(machine, Math.ceil(units / capacity[technique]!.daily));
+    lead = Math.max(lead, sku.lead_time_days);
+  }
+  return lead + machine + SHIPPING_DAYS;
 }
+/** Tanggal tiba paling cepat, dengan antrean mesin yang sudah dibayar diperhitungkan. */
+export const earliestDate = (lines: Line[], qty: number, capacity: Capacity, from = today()) => addDays(from, daysNeeded(lines, qty, capacity));
 
 const TIERS = [
   { tier: "Hemat", cap: 0.6 },
   { tier: "Balanced", cap: 0.82 },
   { tier: "Signature", cap: 1 },
 ] as const;
-export type TierName = (typeof TIERS)[number]["tier"];
+/** Paket kurasi dari packages.ts; yang lain dirakit dari budget. */
+export const FEATURED = "Paket pilihan";
+export type TierName = (typeof TIERS)[number]["tier"] | typeof FEATURED;
 export type Tier = { tier: TierName; lines: Line[]; packaging: Packaging; perUnit: number; total: number; earliest: string };
 
 /** `sku`: kode produk yang wajib ada di setiap paket, misalnya dari halaman katalog. */
@@ -53,7 +65,7 @@ export type Brief = { budget: number; qty: number; targetDate: string; segment: 
 
 export function allocate(brief: Brief, skus: Sku[], packagings: Packaging[], capacity: Capacity, from = today()) {
   const { budget, qty, targetDate, segment } = brief;
-  const pool = skus.filter((s) => s.is_active && s.moq <= qty && (s.segments[segment] > 0 || s.code === brief.sku))
+  const pool = skus.filter((s) => s.is_active && s.moq <= qty && inStock(s, qty) && (s.segments[segment] > 0 || s.code === brief.sku))
     .map((sku): Line => ({ sku, technique: sku.techniques[0]!.code, size: sku.sizes[0]!.label }));
 
   const combos: Line[][] = pool.flatMap((a, i) => [
@@ -61,13 +73,17 @@ export function allocate(brief: Brief, skus: Sku[], packagings: Packaging[], cap
     ...pool.slice(i + 1).flatMap((b, j) => [[a, b], ...pool.slice(i + j + 2).map((c) => [a, b, c])]),
   ]).filter((c) => !brief.sku || c.some((l) => l.sku.code === brief.sku));
 
+  // Puluhan ribu kombinasi per permintaan: harga tiap produk dan tanggal tiap lama pengerjaan cukup dihitung sekali.
+  const priced = new Map(pool.map((l) => [l, lineQuote(l, qty)])), dates = new Map<number, string>();
   let cheapest = Infinity;
   let soonest = "9999-12-31";
   const options = combos.flatMap((lines) => {
-    const earliest = earliestDate(lines, qty, capacity, from);
+    const days = daysNeeded(lines, qty, capacity), parts = lines.map((l) => priced.get(l)!);
+    let earliest = dates.get(days);
+    if (!earliest) dates.set(days, (earliest = addDays(from, days)));
     const inTime = earliest <= targetDate;
     return packagings.flatMap((packaging) => {
-      const { perUnit, total } = quote(lines, packaging, qty);
+      const { perUnit, total } = sum(parts, packaging, qty);
       if (inTime) cheapest = Math.min(cheapest, total);
       if (total <= budget && earliest < soonest) soonest = earliest;
       if (!inTime || total > budget) return [];
@@ -81,15 +97,22 @@ export function allocate(brief: Brief, skus: Sku[], packagings: Packaging[], cap
   for (const { tier, cap } of TIERS) {
     // Barang yang cocok lebih penting daripada menghabiskan budget; jenis barang utama tidak diulang antar paket.
     const score = (o: (typeof options)[number]) => o.fit * 0.5 + o.total / (budget * cap);
-    const best = options.filter((o) => o.total <= budget * cap && !o.lines.some((l) => l.sku.code !== brief.sku && used.has(l.sku.code)) && !tiers.some((t) => t.total === o.total))
-      .sort((a, b) => score(b) - score(a))[0];
+    let best: (typeof options)[number] | undefined, top = -Infinity;
+    for (const o of options) {
+      if (o.total > budget * cap || score(o) <= top || o.lines.some((l) => l.sku.code !== brief.sku && used.has(l.sku.code)) || tiers.some((t) => t.total === o.total)) continue;
+      best = o; top = score(o);
+    }
     if (!best) continue;
     best.lines.forEach((l) => used.add(l.sku.code));
     const { fit: _, ...rest } = best;
     tiers.push({ tier, ...rest });
   }
+  // Barang yang tidak dijual, kurang stok, atau di bawah minimal pesan tidak ikut; budget dan tanggal tidak menyaringnya, supaya pelanggan melihat harga sebenarnya.
+  const pack = PACKAGES[segment], packLines = pack.slots.flatMap((s) => pool.find((l) => l.sku.code === s.sku) ?? []), box = packagings.find((p) => p.code === pack.packaging);
+  const { perUnit, total } = packLines.length > 1 && box ? quote(packLines, box, qty) : { perUnit: 0, total: 0 };
+  const featured: Tier | null = total && box ? { tier: FEATURED, lines: packLines, packaging: box, perUnit, total, earliest: earliestDate(packLines, qty, capacity, from) } : null;
   return {
-    tiers,
+    tiers, featured,
     // Hanya diisi saat tidak ada paket, supaya UI bisa menyarankan perbaikan yang konkret.
     hint: tiers.length ? null : { minBudget: Number.isFinite(cheapest) ? cheapest : null, earliest: soonest.startsWith("9999") ? null : soonest },
   };

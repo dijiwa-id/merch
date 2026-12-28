@@ -1,0 +1,10 @@
+# https://domain mendapat sertifikat otomatis; http://alamat-ip juga bisa untuk percobaan.
+{$SITE_URL} {
+	encode zstd gzip
+	request_body {
+		max_size 100MB
+	}
+	# Demo tidak boleh masuk hasil pencarian. Hapus baris ini saat situs resmi dibuka.
+	header X-Robots-Tag "noindex, nofollow"
+	reverse_proxy app:3000
+}

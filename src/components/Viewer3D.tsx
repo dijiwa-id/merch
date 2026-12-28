@@ -1,12 +1,12 @@
 "use client";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { drawArtwork, loadFonts, loadLogo } from "@/lib/artwork";
-import type { Design, PublicSku, Technique } from "@/lib/types";
+import { thumbOf, type Design, type PublicSku, type Technique } from "@/lib/types";
 import type { Viewer } from "@/lib/viewer";
 import { Loader } from "./Loader";
 
 export type ViewerHandle = { snapshot(): Promise<Blob> };
-type Props = { sku: Pick<PublicSku, "code" | "name" | "print_area_spec" | "surface">; design: Design; technique: Technique; view?: "front" | "hero" | "close"; spin?: boolean; className?: string; ref?: Ref<ViewerHandle>; onReady?: (ok: boolean) => void };
+type Props = { sku: Pick<PublicSku, "model" | "model_file" | "image" | "name" | "print_area_spec" | "surface">; design: Design; technique: Technique; view?: "front" | "hero" | "close"; spin?: boolean; className?: string; ref?: Ref<ViewerHandle>; onReady?: (ok: boolean) => void };
 
 export function Viewer3D({ sku, design, technique, view = "hero", spin = false, className = "", ref, onReady }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -31,11 +31,11 @@ export function Viewer3D({ sku, design, technique, view = "hero", spin = false, 
     if (!alive) return;
     let stale = false;
     setState("loading");
-    viewer.current!.load(sku.code).then(
+    viewer.current!.load(sku.model, sku.model_file).then(
       () => { if (!stale) { setState("ready"); ready.current?.(true); } },
       (e) => { console.error(e); if (!stale) { setState("failed"); ready.current?.(false); } });
     return () => { stale = true; };
-  }, [alive, sku.code]);
+  }, [alive, sku.model, sku.model_file]);
 
   useEffect(() => {
     if (!alive) return;
@@ -52,7 +52,7 @@ export function Viewer3D({ sku, design, technique, view = "hero", spin = false, 
     return () => { stale = true; };
   }, [alive, design, technique, sku]);
 
-  useEffect(() => { if (alive) viewer.current!.setView(view); }, [alive, view, sku.code]);
+  useEffect(() => { if (alive) viewer.current!.setView(view); }, [alive, view, sku.model, sku.model_file]);
   useEffect(() => { if (alive) viewer.current!.setAutoRotate(spin); }, [alive, spin]);
   useImperativeHandle(ref, () => ({ snapshot: () => viewer.current!.snapshot() }), []);
 
@@ -64,7 +64,7 @@ export function Viewer3D({ sku, design, technique, view = "hero", spin = false, 
       {state === "failed" && (
         <div className="absolute inset-0 grid place-items-center p-6 text-center">
           <div>
-            <img src={`/thumbs/${sku.code}.webp`} alt="" className="mx-auto max-h-56 rounded-2xl" />
+            <img src={thumbOf(sku)} alt="" className="mx-auto max-h-56 rounded-2xl" />
             <p className="mt-3 text-sm">Model 3D tidak bisa dimuat di perangkat ini. Desain tetap bisa diedit dan dicetak.</p>
           </div>
         </div>

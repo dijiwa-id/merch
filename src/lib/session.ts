@@ -8,12 +8,15 @@ import type { Profile } from "./types.ts";
 
 const USER = "djw_session";
 const OPS = "djw_ops";
-const cookie = (maxAge: number) => ({ httpOnly: true, sameSite: "lax", path: "/", maxAge, secure: process.env.NODE_ENV === "production" && !process.env.PAYMENT_SIMULATE }) as const;
+// Demo di alamat http (tanpa domain) tetap harus bisa masuk; di alamat https cookie selalu Secure.
+const secure = () => (process.env.SITE_URL ? process.env.SITE_URL.startsWith("https:") : process.env.NODE_ENV === "production" && !process.env.PAYMENT_SIMULATE);
+const cookie = (maxAge: number) => ({ httpOnly: true, sameSite: "lax", path: "/", maxAge, secure: secure() }) as const;
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
-/** Cookie berisi token sesi akun, atau UUID tamu selama akun belum dibuat. */
+/** Cookie berisi token sesi akun, atau UUID tamu selama akun belum dibuat. Satu browser hanya punya satu peran: selama masuk sebagai tim, tidak ada pelanggan. */
 export async function getUser() {
+  if (await opsRole()) return null;
   const value = (await cookies()).get(USER)?.value ?? "";
   const guest = isUuid(value);
   if (!guest && !/^[0-9a-f]{64}$/.test(value)) return null;
@@ -30,7 +33,9 @@ export async function startSession(userId: string) {
   const token = randomBytes(32).toString("hex");
   await query("DELETE FROM sessions WHERE user_id=$1 AND expires_at<NOW()", [userId]);
   await query("INSERT INTO sessions VALUES ($1,$2,NOW() + INTERVAL '30 days')", [sha(token), userId]);
-  (await cookies()).set(USER, token, cookie(30 * 86400));
+  const jar = await cookies();
+  jar.set(USER, token, cookie(30 * 86400));
+  jar.delete(OPS);
 }
 export async function endSession() {
   const jar = await cookies();
@@ -59,7 +64,7 @@ export const adminSecret = () => process.env.ADMIN_PASSWORD || process.env.OPS_P
 const secret = (role: Role) => (role === "admin" ? adminSecret() : process.env.OPS_PASSWORD || "");
 const sign = (role: Role, exp: string) => createHmac("sha256", secret(role)).update(`${role}:${exp}`).digest("hex");
 
-async function opsRole(): Promise<Role | null> {
+export async function opsRole(): Promise<Role | null> {
   const [role = "", exp = "", sig = ""] = ((await cookies()).get(OPS)?.value ?? "").split(".");
   if ((role !== "admin" && role !== "ops") || !secret(role)) return null;
   return Number(exp) > Date.now() && same(sig, sign(role, exp)) ? role : null;
@@ -67,15 +72,28 @@ async function opsRole(): Promise<Role | null> {
 export async function requireOps() {
   if (!(await opsRole())) throw new HttpError(401, "Sesi ops berakhir. Masuk lagi.");
 }
+export const isAdmin = async () => (await opsRole()) === "admin";
 export async function requireAdmin() {
   await requireOps();
   if ((await opsRole()) !== "admin") throw new HttpError(403, "Hanya super admin yang bisa melakukan ini.");
+}
+/** Halaman masuk, daftar, dan pesan milik pelanggan; tim yang sedang masuk dikembalikan ke dashboard. */
+export async function customerOnly() {
+  if (await opsRole()) redirect("/ops");
 }
 export async function opsPage() {
   return (await opsRole()) ?? redirect("/ops/login");
 }
 export async function adminPage() {
   if ((await opsPage()) !== "admin") redirect("/ops/queue");
+}
+
+/** Sesi admin saja tidak cukup untuk mengganti kunci pembayaran: kata sandinya diminta lagi. */
+export async function confirmAdmin(password: unknown) {
+  await requireAdmin();
+  const passed = attempt("confirm", 10);
+  if (typeof password !== "string" || !same(password, adminSecret())) throw new HttpError(403, "Kata sandi admin salah.");
+  passed();
 }
 
 const tries = new Map<string, number[]>();
@@ -96,7 +114,11 @@ export async function opsLogin(password: string) {
   const role = (["admin", "ops"] as const).find((r) => secret(r) && same(password, secret(r)));
   if (!role) throw new HttpError(401, "Kata sandi salah.");
   passed();
+  await endSession();
   const exp = String(Date.now() + 12 * 3600_000);
   (await cookies()).set(OPS, `${role}.${exp}.${sign(role, exp)}`, cookie(12 * 3600));
 }
 export const opsLogout = async () => { (await cookies()).delete(OPS); };
+
+/** Halaman publik dengan ?preview=1 menampilkan draf, hanya untuk admin. */
+export const wantsDraft = async (q: Promise<{ preview?: string }>) => !!(await q).preview && (await isAdmin());

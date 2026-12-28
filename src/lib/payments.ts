@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { cfg, cfgSource } from "./config.ts";
 import { PACKS, type Pack } from "./credits.ts";
 import { query, tx } from "./db.ts";
 import { HttpError, uuid } from "./http.ts";
@@ -11,11 +12,12 @@ type Base = { id: string; gateway_id: string; amount: number; status: string; re
 export type Payment = Base & { kind: "DP" | "FINAL"; order_id: string };
 export type CreditPayment = Base & { kind: "CREDIT"; user_id: string; credits: number };
 
-export const simulated = () => !process.env.MIDTRANS_SERVER_KEY && (process.env.NODE_ENV !== "production" || process.env.PAYMENT_SIMULATE === "1");
+export const simulated = () => !cfg("MIDTRANS_SERVER_KEY") && cfgSource("MIDTRANS_SERVER_KEY") !== "broken" && (process.env.NODE_ENV !== "production" || process.env.PAYMENT_SIMULATE === "1");
+export const payMode = () => (cfg("MIDTRANS_SERVER_KEY") ? (cfg("MIDTRANS_PRODUCTION") === "1" ? "live" : "sandbox") : simulated() ? "simulated" : "off");
 
 const g = globalThis as { __djwPayKey?: string };
 const serverKey = () => {
-  if (process.env.MIDTRANS_SERVER_KEY) return process.env.MIDTRANS_SERVER_KEY;
+  if (cfg("MIDTRANS_SERVER_KEY")) return cfg("MIDTRANS_SERVER_KEY");
   if (simulated()) return (g.__djwPayKey ??= randomUUID());
   throw new HttpError(503, "Pembayaran belum dikonfigurasi. Hubungi tim dijiwa.merch.");
 };
@@ -49,13 +51,13 @@ export async function buyCredits({ id: userId, profile: c }: { id: string; profi
 }
 
 const midtrans = (host: "app" | "api", path: string, init: RequestInit) =>
-  fetch(`https://${host}.${process.env.MIDTRANS_PRODUCTION === "1" ? "" : "sandbox."}midtrans.com/${path}`, {
+  fetch(`https://${host}.${cfg("MIDTRANS_PRODUCTION") === "1" ? "" : "sandbox."}midtrans.com/${path}`, {
     ...init, headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: "Basic " + Buffer.from(serverKey() + ":").toString("base64") },
   });
 
 /** Menanyakan tagihan yang masih terbuka ke Midtrans, untuk notifikasi yang terlambat atau hilang. `true` bila ada pesanan yang baru lunas. */
 export async function syncPayments(where: { orderId: string } | { userId: string }) {
-  if (!process.env.MIDTRANS_SERVER_KEY) return false;
+  if (!cfg("MIDTRANS_SERVER_KEY")) return false;
   const [column, id] = "orderId" in where ? ["order_id", where.orderId] : ["user_id", where.userId];
   const open = await query<Base>(`SELECT * FROM payments WHERE ${column}=$1 AND status='PENDING' AND redirect_url IS NOT NULL AND created_at > NOW() - INTERVAL '2 days' ORDER BY created_at DESC LIMIT 3`, [id]);
   const moved = await Promise.all(open.map(async (p) => {

@@ -2,12 +2,14 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { query, tx, type Tx } from "./db.ts";
 import { HttpError, date, design as parseDesign, int, oneOf, text, uuid } from "./http.ts";
+import { takeStock } from "./inventory.ts";
+import type { Legal } from "./legal.ts";
 import { PASS_SCORE, adapt, preflight } from "./preflight.ts";
-import { addDays, earliestDate, quote, today, unitsToProduce, type Capacity, type Line } from "./pricing.ts";
-import { TECHNIQUES, isEditable, type Design, type Order, type Packaging, type PublicSku, type Sku, type Status, type Technique } from "./types.ts";
+import { addDays, earliestDate, inStock, quote, today, unitsToProduce, type Capacity, type Line } from "./pricing.ts";
+import { isEditable, type Design, type Order, type Packaging, type PublicSku, type Sku, type Status, type Technique } from "./types.ts";
 
-export const publicSku = ({ base_hpp: _b, margin_pct: _m, reject_buffer_pct: _r, techniques, sizes, ...s }: Sku): PublicSku =>
-  ({ ...s, techniques: techniques.map((t) => t.code), sizes: sizes.map((x) => x.label) });
+export const publicSku = ({ base_hpp: _b, margin_pct: _m, reject_buffer_pct: _r, stock: _s, min_stock: _n, techniques, sizes, ...s }: Sku): PublicSku =>
+  ({ ...s, soldOut: !inStock({ ...s, reject_buffer_pct: _r, stock: _s } as Sku, s.moq), techniques: techniques.map((t) => t.code), sizes: sizes.map((x) => x.label) });
 
 export async function catalog(t: Tx = { query }) {
   const skus = await t.query<Sku>("SELECT * FROM skus ORDER BY name");
@@ -51,7 +53,11 @@ async function lockOwned(t: Tx, id: string, userId: string) {
   return o;
 }
 
-const itemLines = (o: Order, cat: Catalog): Line[] => o.items.map((i) => ({ sku: cat.skus.find((s) => s.id === i.sku.id)!, technique: i.technique, size: i.size }));
+/** Pesanan lama bisa memakai teknik atau ukuran yang sudah dihapus dari produk; hitungan baru memakai pilihan bawaannya. */
+const itemLines = (o: Order, cat: Catalog): Line[] => o.items.map((i) => {
+  const sku = cat.skus.find((s) => s.id === i.sku.id)!;
+  return { sku, technique: (sku.techniques.find((t) => t.code === i.technique) ?? sku.techniques[0]!).code, size: (sku.sizes.find((s) => s.label === i.size) ?? sku.sizes[0]!).label };
+});
 
 function assess(o: Order, cat: Catalog) {
   const lines = itemLines(o, cat);
@@ -74,6 +80,7 @@ function checkLines(lines: Line[], qty: number) {
   for (const { sku } of lines) {
     if (!sku.is_active) throw new HttpError(409, `${sku.name} sedang tidak tersedia.`);
     if (qty < sku.moq) throw new HttpError(409, `${sku.name} minimal ${sku.moq} pcs.`);
+    if (!inStock(sku, qty)) throw new HttpError(409, `Stok ${sku.name} tidak cukup untuk ${qty} pcs. Kurangi jumlah atau pilih produk lain.`);
   }
 }
 
@@ -102,7 +109,7 @@ export async function createOrder(userId: string, n: NewOrder) {
 async function resolveDesign(raw: unknown): Promise<Design> {
   const { logoId, ...d } = parseDesign(raw);
   if (!logoId) return { ...d, logo: null };
-  const [f] = await query<NonNullable<Design["logo"]>>("SELECT id,width,height, EXISTS (SELECT 1 FROM ai_images WHERE file_id=files.id) AS ai FROM files WHERE id=$1", [logoId]);
+  const [f] = await query<NonNullable<Design["logo"]>>("SELECT id,width,height, EXISTS (SELECT 1 FROM ai_images WHERE file_id=files.id) AS ai FROM files WHERE id=$1 AND mime LIKE 'image/%'", [logoId]);
   if (!f) throw new HttpError(400, "Logo tidak ditemukan. Unggah ulang.");
   return { ...d, logo: f };
 }
@@ -143,7 +150,9 @@ export async function patchOrder(id: string, userId: string, b: Record<string, a
   return orderView(id);
 }
 
-export type ProofInput = { rev: number; contact: { name: string; phone: string; address: string }; files: { itemId: string; mockup: string; print: string }[] };
+/** Salinan persetujuan pelanggan, disimpan utuh supaya tidak ikut berubah saat ketentuan diedit di CMS. */
+export type Agreed = { by: string; version: string; items: { title: string; text: string }[]; statements: string[]; /** Syarat & Ketentuan saat itu; kosong di pesanan lama. */ legal?: Legal };
+export type ProofInput = { rev: number; contact: { name: string; phone: string; address: string }; terms: Agreed; files: { itemId: string; mockup: string; print: string }[] };
 
 export async function lockProof(id: string, userId: string, p: ProofInput) {
   await tx(async (t) => {
@@ -166,7 +175,7 @@ export async function lockProof(id: string, userId: string, p: ProofInput) {
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,TRUE,TRUE)`,
         [randomUUID(), id, it.id, JSON.stringify({ sku: it.sku.code, technique: it.technique, size: it.size, design: it.design }), `/api/v1/files/${f.mockup}`, `/api/v1/files/${f.print}`, c.score, JSON.stringify(c.flags)]);
     }
-    await t.query("UPDATE orders SET status='PROOF_LOCKED', total_price=$2, contact_name=$3, contact_phone=$4, shipping_address=$5, contact_email=(SELECT email FROM users WHERE id=$6), contact_company=(SELECT company FROM users WHERE id=$6) WHERE id=$1", [id, total, p.contact.name, p.contact.phone, p.contact.address, userId]);
+    await t.query("UPDATE orders SET status='PROOF_LOCKED', total_price=$2, contact_name=$3, contact_phone=$4, shipping_address=$5, terms=$7, contact_email=(SELECT email FROM users WHERE id=$6), contact_company=(SELECT company FROM users WHERE id=$6) WHERE id=$1", [id, total, p.contact.name, p.contact.phone, p.contact.address, userId, JSON.stringify(p.terms)]);
     await t.query("INSERT INTO order_events (order_id,status) VALUES ($1,'PROOF_LOCKED')", [id]);
   });
 }
@@ -189,6 +198,7 @@ export async function move(t: Tx, id: string, from: Status, to: Status, note: st
   const rows = await t.query("UPDATE orders SET status=$3 WHERE id=$1 AND status=$2 RETURNING id", [id, from, to]);
   if (!rows.length) return false;
   await t.query("INSERT INTO order_events (order_id,status,note,file_id) VALUES ($1,$2,$3,$4)", [id, to, note, fileId]);
+  if (to === "DP_PAID") await takeStock(t, id);
   return true;
 }
 
@@ -212,18 +222,19 @@ export async function opsAdvance(id: string, b: { to: unknown; note?: unknown; t
   });
 }
 
+/** Kontak dan persetujuan yang tersimpan saat proof dikunci, untuk dokumen PDF. */
+export const approvalOf = async (id: string) => (await query<{ name: string; phone: string; email: string | null; company: string | null; address: string; terms: Agreed | null }>("SELECT contact_name AS name, contact_phone AS phone, contact_email AS email, contact_company AS company, shipping_address AS address, terms FROM orders WHERE id=$1", [id]))[0]!;
+
 export type OpsOrder = Order & { contact_name: string; contact_phone: string; contact_email: string | null; contact_company: string | null; shipping_address: string; units: number[]; proofs: Proof[] };
 export type Proof = { item_id: string; mockup_url: string; print_file_url: string; qa_score: number; qa_flags: { level: string; message: string }[]; created_at: string };
 export const proofsOf = (orderId: string) => query<Proof>("SELECT item_id,mockup_url,print_file_url,qa_score,qa_flags,created_at FROM design_proofs WHERE order_id=$1 AND is_locked", [orderId]);
 
 export async function opsOrders(statuses: Status[]): Promise<OpsOrder[]> {
-  const orders = await listOrders({ statuses });
-  const { skus } = await catalog();
-  // shortcut: satu kueri per pesanan aktif, gabungkan jadi satu kueri kalau antrean rutin lewat ratusan.
-  return Promise.all(orders.map(async (o) => {
-    const [c] = await query("SELECT contact_name,contact_phone,contact_email,contact_company,shipping_address FROM orders WHERE id=$1", [o.id]);
-    return { ...o, ...(c as any), units: o.items.map((i) => unitsToProduce(skus.find((s) => s.id === i.sku.id)!, o.qty)), proofs: await proofsOf(o.id) };
-  }));
+  const orders = await listOrders({ statuses }), ids = orders.map((o) => o.id);
+  const [{ skus }, contacts, proofs] = await Promise.all([
+    catalog(), query("SELECT id,contact_name,contact_phone,contact_email,contact_company,shipping_address FROM orders WHERE id = ANY($1)", [ids]),
+    query<Proof & { order_id: string }>("SELECT order_id,item_id,mockup_url,print_file_url,qa_score,qa_flags,created_at FROM design_proofs WHERE order_id = ANY($1) AND is_locked", [ids])]);
+  return orders.map((o) => ({ ...o, ...(contacts.find((c) => c.id === o.id) as any), units: o.items.map((i) => unitsToProduce(skus.find((s) => s.id === i.sku.id)!, o.qty)), proofs: proofs.filter((p) => p.order_id === o.id) }));
 }
 export type Event = { status: Status; note: string | null; file_id: string | null; created_at: Date };
 export const eventsOf = (id: string) => query<Event>("SELECT status,note,file_id,created_at FROM order_events WHERE order_id=$1 ORDER BY id", [id]);

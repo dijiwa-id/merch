@@ -4,7 +4,7 @@ import { api, message } from "@/lib/api";
 import type { PublicSku, Segment, Technique } from "@/lib/types";
 
 export type TierView = { tier: string; perUnit: number; total: number; earliest: string; packaging: { code: string; name: string }; items: { sku: PublicSku; technique: Technique; size: string }[] };
-export type Allocation = { tiers: TierView[]; hint: { minBudget: number | null; earliest: string | null } | null };
+export type Allocation = { segment: Segment; featured: TierView | null; tiers: TierView[]; hint: { minBudget: number | null; earliest: string | null } | null };
 
 /** Rekomendasi langsung saat slider digeser; permintaan lama dibatalkan. */
 export function useAllocation(brief: { budget: number; qty: number; targetDate: string; segment: Segment; sku?: string | null }) {

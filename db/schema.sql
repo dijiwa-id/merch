@@ -77,6 +77,7 @@ CREATE TABLE IF NOT EXISTS order_items (
   design JSONB NOT NULL
 );
 CREATE INDEX IF NOT EXISTS order_items_order ON order_items(order_id);
+CREATE INDEX IF NOT EXISTS order_items_sku ON order_items(sku_id);
 
 CREATE TABLE IF NOT EXISTS design_proofs (
   id UUID PRIMARY KEY,
@@ -93,6 +94,8 @@ CREATE TABLE IF NOT EXISTS design_proofs (
   created_at TIMESTAMPTZ DEFAULT NOW(),
   UNIQUE (item_id, version)
 );
+
+CREATE INDEX IF NOT EXISTS design_proofs_order ON design_proofs(order_id);
 
 CREATE TABLE IF NOT EXISTS payments (
   id UUID PRIMARY KEY,
@@ -152,6 +155,8 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(254);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS company VARCHAR(120);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS address TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS consent_at TIMESTAMPTZ;
+-- Versi Syarat & Ketentuan yang disetujui saat mendaftar; kosong untuk akun lama.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS terms_version VARCHAR(10);
 -- Salinan saat proof dikunci, supaya invoice lama tidak ikut berubah ketika profil diedit.
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS contact_email VARCHAR(254);
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS contact_company VARCHAR(120);
@@ -177,4 +182,42 @@ CREATE TABLE IF NOT EXISTS testimonials (
   rating INT NOT NULL CHECK (rating BETWEEN 1 AND 5),
   status VARCHAR(12) NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','PUBLISHED','HIDDEN')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Inventory. model = produk yang berkas 3D-nya dipakai (kode sendiri kecuali hasil duplikat). image kosong = render bawaan.
+-- stock NULL = tidak dilacak (dibuat saat dipesan); boleh minus: uang DP sudah masuk, jadi kekurangannya harus dibeli.
+ALTER TABLE skus ADD COLUMN IF NOT EXISTS model VARCHAR(32);
+ALTER TABLE skus ADD COLUMN IF NOT EXISTS image VARCHAR(80);
+ALTER TABLE skus ADD COLUMN IF NOT EXISTS model_file VARCHAR(80);  -- GLB unggahan admin, menggantikan public/models/<model>.glb
+ALTER TABLE skus ADD COLUMN IF NOT EXISTS stock INT;
+ALTER TABLE skus ADD COLUMN IF NOT EXISTS min_stock INT NOT NULL DEFAULT 0;
+UPDATE skus SET model=code WHERE model IS NULL;
+CREATE TABLE IF NOT EXISTS stock_moves (
+  id BIGSERIAL PRIMARY KEY,
+  sku_id UUID NOT NULL REFERENCES skus(id),
+  delta INT NOT NULL,
+  balance INT NOT NULL,                      -- stok sesudah perubahan
+  kind VARCHAR(8) NOT NULL,                  -- IN | OUT | COUNT | ORDER
+  note VARCHAR(200) NOT NULL DEFAULT '',
+  order_id UUID REFERENCES orders(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS stock_moves_sku ON stock_moves(sku_id, id DESC);
+
+-- CMS. Bagian yang tidak punya baris memakai isi bawaan di src/lib/content.ts.
+CREATE TABLE IF NOT EXISTS content (
+  section VARCHAR(20) PRIMARY KEY,
+  live JSONB,
+  draft JSONB,                               -- NULL = tidak ada perubahan yang menunggu terbit
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Salinan ketentuan yang disetujui pelanggan saat proof dikunci. NULL = dikunci sebelum ada ketentuan tertulis.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS terms JSONB;
+
+-- Kunci layanan yang diisi admin di /ops/services, terenkripsi AES-256-GCM (src/lib/config.ts). Mendahului isi .env.
+CREATE TABLE IF NOT EXISTS settings (
+  key VARCHAR(40) PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

@@ -6,7 +6,7 @@ import { api, message } from "@/lib/api";
 import { LIBRARY, MOOD_INFO, PRODUCT_COLORS, proposals, type Proposal } from "@/lib/concepts";
 import type { OrderView } from "@/lib/orders";
 import { PASS_SCORE, preflight } from "@/lib/preflight";
-import { MOODS, PATTERNS, TECHNIQUE_LABEL, rupiah, tanggal, type Design, type PublicSku } from "@/lib/types";
+import { MOODS, PATTERNS, FONT_LABEL, PATTERN_LABEL, TECHNIQUE_LABEL, modelOf, rupiah, tanggal, type Design, type PublicSku } from "@/lib/types";
 import type { AiImage, ImageModel } from "@/lib/credits";
 import { AiImagePanel } from "./AiImage";
 import { ArtPreview, PatternSwatch } from "./ArtPreview";
@@ -19,9 +19,7 @@ type ItemPatch = { sku?: string; technique?: string; size?: string; design?: Des
 type Pending = { qty?: number; budget?: number; targetDate?: string; packaging?: string; items: Record<string, ItemPatch> };
 
 const VIEWS = { hero: "Tiga perempat", front: "Depan", close: "Detail" } as const;
-const PATTERN = { none: "Polos", deco: "Art deco", facet: "Faset", botanical: "Daun", kawung: "Kawung", floral: "Bunga", arabesque: "Arabesque", celestial: "Bintang", sunburst: "Sinar", mendung: "Megamendung", terrazzo: "Terrazzo", parang: "Parang", truntum: "Truntum", songket: "Songket", rattan: "Anyam rotan", guilloche: "Guilloche", wave: "Gelombang", quatrefoil: "Kisi kelopak", hexagon: "Segi enam", herringbone: "Tulang ikan", palm: "Palem" };
 const LAYOUT = { center: "Tengah", band: "Pita bawah", frame: "Bingkai", plaque: "Panel", arch: "Lengkung", medallion: "Medali" };
-const FONT = { serif: "Klasik", sans: "Modern", mono: "Teknis", script: "Tulisan tangan", roman: "Romawi" };
 
 /** Menggabungkan perubahan dan mengirimnya berurutan, supaya respons lama tidak menimpa yang baru. */
 function useAutosave(id: string, onSaved: (v: OrderView, idle: boolean) => void) {
@@ -177,7 +175,7 @@ export function Studio({ initial, skus, packagings, kits, ai, credits, aiImage }
               ))}
             </div>
           )}
-          {items.map((i) => i.id !== current && <link key={i.id} rel="prefetch" href={`/models/${i.sku.code}.glb`} />)}
+          {items.map((i) => i.id !== current && <link key={i.id} rel="prefetch" href={modelOf(i.sku)} />)}
           <div className="relative bg-linear-to-b from-sand-100 to-sand-200">
             <Viewer3D sku={sku} design={d} technique={technique} view={camera} spin={spin} className="h-[42dvh] min-h-72 xl:h-[54dvh]" />
             <div className="flex justify-center pb-3">
@@ -244,7 +242,7 @@ export function Studio({ initial, skus, packagings, kits, ai, credits, aiImage }
               {PATTERNS.map((p) => (
                 <button key={p} className="pick overflow-hidden !p-1.5" aria-pressed={d.pattern === p} onClick={() => edit({ pattern: p })}>
                   <PatternSwatch pattern={p} accent={d.accent} base={sku.surface ?? d.productColor} />
-                  <span className="mt-1.5 block text-center text-xs font-semibold">{PATTERN[p]}</span>
+                  <span className="mt-1.5 block text-center text-xs font-semibold">{PATTERN_LABEL[p]}</span>
                 </button>
               ))}
             </div>
@@ -253,7 +251,7 @@ export function Studio({ initial, skus, packagings, kits, ai, credits, aiImage }
 
           <Fold title="Tata letak, huruf, dan warna">
             <Choice label="Tata letak" value={d.layout} options={LAYOUT} onChange={(layout) => edit({ layout })} />
-            <Choice label="Huruf" value={d.font} options={FONT} onChange={(font) => edit({ font })} />
+            <Choice label="Huruf" value={d.font} options={FONT_LABEL} onChange={(font) => edit({ font })} />
             {technique === "LASER_ENGRAVE" || technique === "EMBOSS"
               ? <p className="text-sm text-ink-muted">{TECHNIQUE_LABEL[technique]} mengikuti warna bahan, jadi tidak memakai tinta.</p>
               : <div className="flex gap-6"><Color label="Teks" value={d.ink} onChange={(ink) => edit({ ink })} /><Color label="Motif" value={d.accent} onChange={(accent) => edit({ accent })} /></div>}
@@ -278,7 +276,7 @@ export function Studio({ initial, skus, packagings, kits, ai, credits, aiImage }
           </Fold>
 
           <Fold title="Produk dan kemasan">
-            <Select label="Produk" value={sku.code} options={skus.filter((s) => s.code === sku.code || !items.some((i) => i.sku.code === s.code)).map((s) => [s.code, s.name + (s.moq > qty ? ` (min. ${s.moq})` : "")])} onChange={(code) => { setProposals([]); produce({ sku: code }); }} />
+            <Select label="Produk" value={sku.code} options={skus.filter((s) => s.code === sku.code || !items.some((i) => i.sku.code === s.code)).map((s) => [s.code, s.name + (s.soldOut ? " (stok habis)" : s.moq > qty ? ` (min. ${s.moq})` : "")])} onChange={(code) => { setProposals([]); produce({ sku: code }); }} />
             {sku.techniques.length > 1 && <Select label="Teknik cetak" value={technique} options={sku.techniques.map((t) => [t, TECHNIQUE_LABEL[t]])} onChange={(t) => produce({ technique: t })} />}
             {sku.sizes.length > 1 && <Select label="Ukuran" value={item.size} options={sku.sizes.map((s) => [s, s])} onChange={(size) => produce({ size })} />}
             <Select label="Kemasan" value={view.order.packaging} options={packagings.map((p) => [p.code, p.name])} onChange={(packaging) => save({ packaging })} />
@@ -298,7 +296,7 @@ const Fold = ({ title, children }: { title: string; children: React.ReactNode })
   </details>
 );
 
-export const Swatches = ({ value, onChange }: { value: string; onChange: (hex: string) => void }) => (
+const Swatches = ({ value, onChange }: { value: string; onChange: (hex: string) => void }) => (
   <div className="flex flex-wrap items-center gap-2.5">
     {PRODUCT_COLORS.map((c) => <button key={c.hex} type="button" aria-label={c.name} title={c.name} aria-pressed={value.toLowerCase() === c.hex.toLowerCase()} onClick={() => onChange(c.hex)} style={{ background: c.hex }} className="size-9 rounded-full border border-black/15 transition-transform hover:scale-110 aria-pressed:ring-2 aria-pressed:ring-ink aria-pressed:ring-offset-2" />)}
   </div>

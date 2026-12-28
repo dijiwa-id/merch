@@ -3,11 +3,12 @@ import { redirect } from "next/navigation";
 import { ProfileForm } from "@/components/Profile";
 import { Wordmark } from "@/components/ui";
 import { nextPath } from "@/lib/http";
-import { getUser } from "@/lib/session";
+import { customerOnly, getUser } from "@/lib/session";
 
 export const metadata = { title: "Daftar" };
 export default async function Signup({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const next = nextPath((await searchParams).next ?? "/onboarding");
+  await customerOnly();
   if ((await getUser())?.profile) redirect(next);
   return (
     <main className="grid min-h-dvh place-items-center p-5"><div className="grid w-full max-w-xl justify-items-center gap-6"><Wordmark />

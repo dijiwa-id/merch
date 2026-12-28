@@ -1,10 +1,11 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
+import { cfg } from "./config.ts";
 import { LIBRARY, MOOD_INFO, proposals, type Concept, type Proposal } from "./concepts.ts";
 import { PASS_SCORE } from "./preflight.ts";
 import { FONTS, LAYOUTS, PATTERNS, type OrderItem, type Segment } from "./types.ts";
 
-export const aiEnabled = () => !!process.env.ANTHROPIC_API_KEY;
+export const aiEnabled = () => !!cfg("ANTHROPIC_API_KEY");
 
 const color = { type: "string", description: "Warna hex 6 digit, contoh #1A1A1D" };
 const schema = {
@@ -28,7 +29,7 @@ const schema = {
 /** Agen memilih parameter, bukan menggambar teks: nama dan tanggal selalu berasal dari ketikan pelanggan. */
 async function ask(item: OrderItem, segment: Segment): Promise<Concept[]> {
   const { design: d, sku, technique } = item;
-  const res = await new Anthropic({ timeout: 40_000, maxRetries: 1 }).messages.create({
+  const res = await new Anthropic({ apiKey: cfg("ANTHROPIC_API_KEY"), timeout: 40_000, maxRetries: 1 }).messages.create({
     model: "claude-opus-5-6",
     max_tokens: 4000,
     output_config: { effort: "low", format: { type: "json_schema", schema } },

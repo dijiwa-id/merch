@@ -1,5 +1,6 @@
-import { readFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
+import { loadConfig } from "./config.ts";
 
 type Row = Record<string, any>;
 export type Tx = { query<T = Row>(sql: string, params?: unknown[]): Promise<T[]> };
@@ -51,12 +52,15 @@ async function connect(): Promise<Db> {
   }
   await exec(readFileSync(path.resolve("db/schema.sql"), "utf8"));
   await seed(db);
+  await loadConfig(db, DATA_DIR);
   return db;
 }
 
 /** Menambah master data yang belum ada; harga yang sudah diubah ops tidak pernah ditimpa. */
 async function seed(db: Db) {
-  const s = JSON.parse(readFileSync(path.resolve("db/seed.json"), "utf8"));
+  const own = path.resolve("db/seed.json"), real = existsSync(own);
+  if (!real) console.warn("db/seed.json tidak ada: produk baru diisi HARGA CONTOH dari db/seed.example.json. Ubah harga di /ops/inventory sebelum menerima pesanan asli.");
+  const s = JSON.parse(readFileSync(real ? own : path.resolve("db/seed.example.json"), "utf8"));
   await db.tx(async (t) => {
     for (const m of s.machines) await t.query("INSERT INTO machines VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [m.technique, m.name, m.daily_capacity]);
     for (const p of s.packagings) await t.query("INSERT INTO packagings VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [p.code, p.name, p.hpp]);
@@ -64,8 +68,8 @@ async function seed(db: Db) {
       await t.query("INSERT INTO testimonials (id,sku_code,name,role,quote,rating,status) VALUES ($1,$2,$3,$4,$5,$6,'PUBLISHED') ON CONFLICT DO NOTHING", [q.id, q.sku_code, q.name, q.role, q.quote, q.rating]);
     for (const k of s.skus)
       await t.query(
-        `INSERT INTO skus (code,name,category,description,techniques,sizes,segments,surface,tintable,moq,base_hpp,margin_pct,reject_buffer_pct,print_area_spec,lead_time_days)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) ON CONFLICT (code) DO NOTHING`,
+        `INSERT INTO skus (code,model,name,category,description,techniques,sizes,segments,surface,tintable,moq,base_hpp,margin_pct,reject_buffer_pct,print_area_spec,lead_time_days)
+         VALUES ($1,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) ON CONFLICT (code) DO NOTHING`,
         [k.code, k.name, k.category, k.description, JSON.stringify(k.techniques), JSON.stringify(k.sizes), JSON.stringify(k.segments), k.surface, k.tintable, k.moq, k.base_hpp, k.margin_pct, k.reject_buffer_pct, JSON.stringify(k.print_area_spec), k.lead_time_days],
       );
   });
