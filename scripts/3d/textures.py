@@ -41,7 +41,8 @@ def threads(n, count, twill=1):
     rx, ry = np.abs(np.sin(np.pi * x)), np.abs(np.sin(np.pi * y))
     over = ((ix + iy) % 2 == 0) if twill == 1 else ((ix + iy) % (twill + 1) != 0)
     h = np.where(over, rx**0.6 * w1 * (0.55 + 0.45 * ry), ry**0.6 * w2 * (0.55 + 0.45 * rx) * (1 if twill == 1 else 0.55))
-    return h + noise(n, n / 6, n / 6) * 0.05
+    slub = np.where(over, noise(n, count * 0.8, 3), noise(n, 3, count * 0.8)) * 0.09  # hand-spun thick and thin places
+    return h * (1 + slub) + noise(n, n / 6, n / 6) * 0.06
 
 
 def fabric(name, h, strength, contrast, mottling=0.03):
@@ -69,16 +70,36 @@ normal("paper", blur(threads(n, 64), 0.6) * 0.5 + noise(n, 40, 40) * 0.05, 1.0)
 normal("brushed", noise(n, 1.5, 190), 0.10)
 
 n = 1024
-for name, dark, light, contrast in (("walnut", (92, 60, 39), (156, 110, 74), 0.7), ("maple", (196, 158, 112), (233, 205, 163), 0.6)):
+
+
+def wood(name, early, late, count, wave, pore, fleck):
+    """Rift-sawn board, grain along x: rings of uneven width, soft on one side and sharp on the other, with fibres and open pores."""
     y = np.mgrid[0:n, 0:n][0] / n
-    warp = noise(n, 1.4, 2.5) * 0.05 + noise(n, 3, 9) * 0.008
-    ring = 0.5 + 0.5 * np.sin(2 * np.pi * (y * 9 + warp * 9))
-    grain = noise(n, 5, 150) * 0.10 + noise(n, 2.5, 40) * 0.10
-    t = np.clip(0.25 + 0.5 * ring**1.6 + grain, 0, 1)
-    pores = np.clip(noise(n, 14, 240) - 1.7, 0, 1) * contrast
-    col = np.array(dark)[None, None] * (1 - t[..., None]) + np.array(light)[None, None] * t[..., None]
-    save(name, col / 255 * (1 - 0.55 * pores[..., None]) * (1 + noise(n, 2, 2)[..., None] * 0.03))
-    normal(name, -pores * 0.8 + grain * 0.5, 0.8)
+    edges = np.cumsum(rng.gamma(5, 1, count))
+    edges = np.concatenate([[0], edges / edges[-1]])
+    p = (y + noise(n, 1.1, 1.3) * wave + noise(n, 3, 2.5) * wave * 0.22 + noise(n, 7, 30) * 0.0009) % 1
+    ring = np.clip(np.searchsorted(edges, p, side="right") - 1, 0, count - 1)
+    f = (p - edges[ring]) / (edges[ring + 1] - edges[ring])
+    depth = rng.uniform(0.35, 1, count)[ring]
+    line = np.clip(f**3.2 - np.clip((f - 0.94) / 0.06, 0, 1), 0, 1) * depth
+    fibre = noise(n, 3, 190) * 0.055 + noise(n, 9, 330) * 0.045 + noise(n, 1.5, 60) * 0.05
+    t = np.clip(0.24 + 0.52 * line + fibre + noise(n, 1.5, 4) * 0.07, 0, 1)
+    pores = np.clip(noise(n, 26, 300) - 1.75, 0, 1) * (0.35 + 0.65 * (1 - f)) * pore
+    ray = np.clip(noise(n, 30, 120) - 2.0, 0, 1) * fleck
+    save(name, blur3(mix(early, late, t) * (1 - 0.6 * pores[..., None]) * (1 + ray[..., None] * 0.12)), 88)
+    normal(name, -pores * 0.9 - line * 0.12 + fibre * 0.9, 0.55)
+
+
+def blur3(a):
+    return np.dstack([blur(a[..., i], 0.45) for i in range(3)])
+
+
+def mix(a, b, t):
+    return (np.array(a)[None, None] * (1 - t[..., None]) + np.array(b)[None, None] * t[..., None]) / 255
+
+
+wood("walnut", (134, 95, 66), (70, 45, 30), 33, 0.012, 1.0, 0.0)
+wood("maple", (226, 197, 156), (188, 148, 103), 27, 0.009, 0.35, 0.3)
 
 # Recycled film: overlapping torn shards pressed in milky plastic.
 yy, xx = np.mgrid[0:n, 0:n].astype(float)
@@ -103,17 +124,33 @@ y, x = np.mgrid[0:n, 0:n] / n * 10
 cell = np.maximum(np.abs((x % 1) - 0.5), np.abs((y % 1) - 0.5)) * 2  # waffle weave: raised ribs, sunken squares
 fabric("waffle", blur(cell**2.2 * 2.2 + threads(n, 60) * 0.12, 1.5), 3.4, 0.3, 0.012)
 
-# Bamboo: straight glued strips, fine fibres and the odd node.
+# Bamboo: straight glued strips of uneven tone, dense dark fibre bundles and the odd node.
 n = 1024
 y, x = np.mgrid[0:n, 0:n] / n
 strip = (x * 10).astype(int)
-tone = rng.normal(0, 0.045, 10)[strip]
-fibre = noise(n, 200, 2) * 0.05 + noise(n, 60, 1.5) * 0.035
-node = np.exp(-((((y - rng.uniform(0, 1, 10)[strip] + 0.5) % 1) - 0.5) / 0.004) ** 2)
-gap = np.exp(-((((x * 10) % 1 - 0.5) * 2) ** 2 - 1) ** 2 / 0.0025)
-t = np.clip(0.62 + tone + fibre - 0.3 * node - 0.28 * gap, 0, 1)
-save("bamboo", (np.array((168, 122, 72))[None, None] * (1 - t[..., None]) + np.array((236, 206, 156))[None, None] * t[..., None]) / 255)
-normal("bamboo", fibre * 0.6 - gap * 0.5 + node * 0.3, 0.8)
+tone = rng.normal(0, 0.055, 10)[strip]
+bundle = np.clip(noise(n, 170, 1.2) - 0.5, 0, 2) * (0.6 + 0.4 * noise(n, 5, 1.5))
+fibre = noise(n, 260, 2) * 0.04 + noise(n, 60, 1.3) * 0.03
+at = (((y - rng.uniform(0, 1, 10)[strip] + 0.5) % 1) - 0.5) + noise(n, 30, 3) * 0.0012
+node = np.exp(-((at / 0.0035) ** 2)) + 0.35 * np.exp(-(((at - 0.012) / 0.011) ** 2))
+seam = np.exp(-(((((x * 10 + 0.5) % 1) - 0.5) / 0.012) ** 2))
+t = np.clip(0.66 + tone + fibre - 0.11 * bundle - 0.22 * node - 0.24 * seam, 0, 1)
+save("bamboo", blur3(mix((156, 112, 66), (232, 203, 156), t)), 88)
+normal("bamboo", fibre * 0.7 - bundle * 0.08 - seam * 0.5 + node * 0.25, 0.6)
+
+# Handling marks on smooth surfaces: haze, wipe marks, hairline scratches and dust. Only varies the gloss (green channel).
+yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
+haze = noise(n, 3, 3) * 0.045 + noise(n, 9, 7) * 0.03 + noise(n, 70, 6) * 0.018
+hair = np.zeros((n, n), np.float32)
+for _ in range(46):
+    a, cx, cy, half = rng.uniform(0, np.pi), rng.uniform(0, n), rng.uniform(0, n), rng.uniform(30, 150)
+    dx, dy = (xx - cx + n / 2) % n - n / 2, (yy - cy + n / 2) % n - n / 2
+    along, off = dx * np.cos(a) + dy * np.sin(a), -dx * np.sin(a) + dy * np.cos(a)
+    hair = np.maximum(hair, np.exp(-((off - along**2 * rng.normal(0, 4e-4)) ** 2) / 0.5) * np.clip(1 - np.abs(along) / half, 0, 1) * rng.uniform(0.3, 1))
+dust = np.clip(blur(rng.uniform(size=(n, n)) > 0.9997, 0.8) * 5, 0, 1)
+save("smudge", np.clip(0.82 + haze + hair * 0.12 + dust * 0.15, 0, 1), 82)
+# Moulded, glazed and wrapped surfaces are never perfectly flat: this only bends their reflections.
+normal("wavy", noise(n, 5, 5) * 0.5 + noise(n, 16, 16) * 0.12, 0.35)
 n = 512
 
 
@@ -130,10 +167,6 @@ def cells(count):
     return near, d1, d2
 
 
-def mix(a, b, t):
-    return (np.array(a)[None, None] * (1 - t[..., None]) + np.array(b)[None, None] * t[..., None]) / 255
-
-
 # Leather: rounded cells between fine creases.
 _, d1, d2 = cells(1500)
 fabric("leather", blur(np.clip((d2 - d1) / 5, 0, 1) ** 0.6, 0.9) + noise(n, 6, 6) * 0.05, 0.9, 0.12, 0.03)
@@ -148,7 +181,7 @@ normal("cork", blur(edge * 0.6 + tone[near] * 0.5, 1.0), 0.9)
 
 # Kraft: neutral, so the product colour tints it. Short fibres in all directions.
 fibre = sum(np.clip(np.abs(noise(n, a, b)) - 2.1, 0, 1) * k for a, b, k in ((90, 14, -0.10), (14, 90, -0.08), (60, 60, 0.06)))
-save("kraft", 0.93 + noise(n, 5, 5) * 0.012 + noise(n, 120, 40) * 0.012 + blur(fibre, 0.6))
+save("kraft", 0.92 + noise(n, 5, 5) * 0.014 + noise(n, 120, 40) * 0.02 + noise(n, 28, 90) * 0.014 + blur(fibre, 0.6) * 1.5)
 
 # Glazed bamboo-fibre composite: pale with fine flecks.
 fleck = np.clip(blur(rng.uniform(size=(n, n)) > 0.9985, 1.1) * 9, 0, 1) * np.clip(0.6 + noise(n, 30, 30) * 0.4, 0, 1)

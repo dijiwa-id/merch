@@ -76,6 +76,13 @@ def tote():
     pins = [idx[s, nz, i] for s in (0, 1) for i in range(nx + 1) if abs(abs((i / nx - 0.5) * W) - 7.5) < 1.6]
     simulate(bag, 45, 0.9, pins, gravity=0.25, shrink=-0.012, stiff=22, bend=1.4)
     modify(bag, "SUBSURF", levels=1, render_levels=1)
+    # Hanging cloth: soft pleats run down from the straps and fade towards the seams.
+    for v in bag.data.vertices:
+        x, y, z = v.co
+        s = -1 if y < 0 else 1
+        pull = sum(math.exp(-(((x - a * (7.5 + (H - z) * lean)) / (1.1 + (H - z) * 0.05)) ** 2)) * h for a in (-1, 1) for lean, h in ((0.12, 0.3), (-0.16, 0.24), (0.42, 0.2)))
+        slack = 0.5 * noise.noise(V((x / 4.5, z / 26, s * 3))) + 0.14 * noise.noise(V((x / 2.6, z / 7, s * 7)))
+        v.co.y += s * (pull * min(1, (H - z) / 5) * max(0, 1 - (H - z) / 34) + slack) * min(1, abs(y) / 0.8) * min(1, max(0, z) / 5)
     front = bvh([bag])
 
     def at(x, z, d=-1):
@@ -249,7 +256,7 @@ def clicker():
 
 def tee(polo=False):
     """Drafted, not simulated: a smooth pattern outline inflated to an elliptical body, with placed folds."""
-    st = 0.8 if polo else 1.0
+    st = 0.8
     cloth = "base_pique" if polo else "base_jersey"
     # Half outline (x >= 0), hem to neck.
     hem, side = [(0, 0), (12, -0.1), (24.8, 0.2)], [(24.6, 14), (24.5, 28), (25.0, 40), (25.7, 45.2)]
@@ -372,13 +379,13 @@ def tee(polo=False):
         np.add.at(acc, E[:, 0], pos[E[:, 1]])
         np.add.at(acc, E[:, 1], pos[E[:, 0]])
         pos += (acc / deg[:, None] - pos) * near[:, None] * (0.6 if k % 2 == 0 else -0.63)
-    if polo:  # let the cloth settle on a slightly smaller body, with a little too much fabric
-        rest = mesh("rest", pos.tolist(), faces, cloth, angle=180)
-        body = mesh("body", [v.co - v.normal * 1.1 for v in rest.data.vertices], faces, cloth, angle=180)
-        held = [k for k, v in enumerate(pos) if v[2] > 66 or (abs(v[0]) < 9 and v[2] > 56)]
-        simulate(rest, 40, 0, held, 0.5, -0.05, 15, 0.4, body)
-        pos = np.array([tuple(v.co) for v in rest.data.vertices])
-        bpy.data.objects.remove(rest)
+    # Let the cloth settle on a slightly smaller body, with a little too much fabric
+    rest = mesh("rest", pos.tolist(), faces, cloth, angle=180)
+    body = mesh("body", [v.co - v.normal * 1.1 for v in rest.data.vertices], faces, cloth, angle=180)
+    held = [k for k, v in enumerate(pos) if v[2] > 66 or (abs(v[0]) < 9 and v[2] > (56 if polo else 60))]
+    simulate(rest, 40, 0, held, 0.5, -0.05 if polo else -0.035, 15, 0.4, body)
+    pos = np.array([tuple(v.co) for v in rest.data.vertices])
+    bpy.data.objects.remove(rest)
     verts = pos.tolist()
     shirt = mesh("shirt", verts, faces, cloth, uv, 180)
     tree = bvh([shirt])
@@ -517,77 +524,109 @@ def _collar(tree):
 
 
 def cap():
-    A, B, H = 8.7, 10.2, 11.2
+    """Structured six-panel cap: 58 cm round, 7 cm pre-curved visor. The crown rim follows the arch of the visor."""
+    A, B, H, K = 8.5, 10.1, 11.4, 8.2
+    visor = lambda x, y: 1.9 - 0.036 * x * x + 0.13 * (y + B)  # a sheet bent round one axis, nose down
+    ease = lambda t: max(0.0, min(1.0, t)) ** 2 * (3 - 2 * max(0.0, min(1.0, t)))
+    speed = lambda az: math.hypot(A * sin(az), B * cos(az))
 
     def dome(az, f, inset=0.0):
-        """f: 0 at the rim, 1 at the crown. az = -90 deg is the front."""
+        """f: 0 at the rim plane, 1 at the crown. az = -90 deg is the front."""
         s = f * pi / 2
-        r, z = cos(s) ** 0.66, sin(s) ** 0.98
-        front = max(0, -sin(az))
-        seam = sum(math.exp(-(((az - pi / 2 + pi) % (2 * pi) - pi - (k * pi / 3 - pi)) * r * 9 / 0.16) ** 2) for k in range(7))
-        push = 1 + 0.045 * front**2 * sin(s * 2) - 0.007 * seam - inset / 9
-        return V((A * r * cos(az) * push, B * r * sin(az) * push, (H - inset) * z + 0.25 * noise.noise(V((cos(az) * 2, sin(az) * 2, z * 3))) * r))
+        c, z = max(1e-6, cos(s)), sin(s)
+        front = 0.5 - 0.5 * sin(az)
+        r = c ** (0.82 - 0.22 * ease(front))  # stiff upright front panels, softer sloping back
+        near = (az - pi / 2 + pi / 6) % (pi / 3) - pi / 6  # nearest panel seam
+        d = near * speed(az) * r
+        up = min(1, f * 6) * min(1, r * 3)
+        bump = -0.13 * math.exp(-((d / 0.09) ** 2)) + 0.045 * math.exp(-(((abs(d) - 0.33) / 0.2) ** 2)) * (1 + 0.8 * noise.noise(V((z * 14, az * 3, 2))))
+        soft = (0.42 - 0.34 * ease(front * 1.4)) * noise.noise(V((cos(az) * 2.2, sin(az) * 2.2, z * 2.6))) + 0.05 * noise.noise(V((cos(az) * 7, sin(az) * 7, z * 6)))
+        k = r * (1 - inset / 9) + (bump + soft) * up / 9
+        return V((A * k * cos(az), B * k * sin(az), (H - inset) * z))
 
     def rim(az):
-        d = abs(((az - pi / 2 + pi) % (2 * pi)) - pi) * A  # distance from the back centre
-        return math.asin(min(1, (max(0, 1 - (d / 3.6) ** 2) ** 0.5 * 4.4) / H)) / (pi / 2) if d < 3.6 else 0.0
+        x, y = A * cos(az), B * sin(az)
+        z = 0.0
+        if y < 0:
+            z = max(0.0, visor(x, y)) * ease((A - abs(x)) / 0.7)
+        elif abs(x) < 3.6:
+            z = max(0, 1 - (x / 3.6) ** 2) ** 0.5 * 4.4
+        return math.asin(min(1, z / H)) / (pi / 2)
 
-    for inset, mat, n, m in ((0, "base_twill", 168, 36), (0.14, "lining", 60, 12)):
-        verts, uv = [], []
-        for i in range(n + 1):
-            az = pi / 2 + 2 * pi * i / n
+    for inset, mat, n, m in ((0, "base_twill", 44, 40), (0.16, "lining", 12, 12)):
+        verts, uv, cols = [], [], 6 * n
+        for i in range(cols + 1):
+            t = i / n % 1
+            az = pi / 2 + pi / 3 * (i // n + t - 0.86 * sin(2 * pi * t) / (2 * pi))  # columns crowd towards the seams
             f0 = rim(az)
             for j in range(m + 1):
                 f = f0 + (1 - f0) * (j / m)
                 verts.append(dome(az, min(f, 0.9995), inset))
-                uv.append((az * 0.9, f * 1.55))
-        faces = [(i * (m + 1) + j, (i + 1) * (m + 1) + j, (i + 1) * (m + 1) + j + 1, i * (m + 1) + j + 1) for i in range(n) for j in range(m)]
+                uv.append((az * 0.9, f * 1.6))
+        faces = [(i * (m + 1) + j, (i + 1) * (m + 1) + j, (i + 1) * (m + 1) + j + 1, i * (m + 1) + j + 1) for i in range(cols) for j in range(m)]
         ob = mesh("dome", verts, [f[::-1] for f in faces] if inset else faces, mat, uv, 80)
         modify(ob, "WELD", merge_threshold=0.002)
         if not inset:
             crown = ob
     out = lambda p: V((p.x / A**2, p.y / B**2, p.z / H**2 * 0.8))
+    from mathutils import Matrix
     for k in range(6):
         az = pi / 2 + k * pi / 3
+        lo = rim(az) + 0.02
         for d in (-0.33, 0.33):
-            lo = 0.40 if k == 0 else 0.02
-            stitches([dome(az + d / (9 * max(0.2, cos(f * pi / 2) ** 0.8)), f) for f in (lo + (0.955 - lo) * j / 40 for j in range(41))], out, length=0.24, gap=0.12, r=0.028, mat="thread_tone", lift=0.02)
-        e = dome(az + pi / 6, 0.62)
+            row = []
+            for j in range(61):
+                f = lo + (0.945 - lo) * j / 60
+                r = max(0.12, math.hypot(*(dome(az, f).xy)) / math.hypot(A * cos(az), B * sin(az)))
+                row.append(dome(az + d / (speed(az) * r), f))
+            stitches(row, out, length=0.24, gap=0.12, r=0.026, mat="thread_tone", lift=0.012)
+        e = dome(az + pi / 6, 0.60)
         nn = out(e).normalized()
-        ring(e + nn * 0.03, 0.27, 0.085, "thread_tone", nn, 24, 8)
-        hole = lathe([(0, 0.0), (0.24, 0.0)], "dark", 20)
-        from mathutils import Matrix
-        hole.data.transform(Matrix.Translation(e + nn * 0.05) @ nn.to_track_quat("Z", "Y").to_matrix().to_4x4())
-    move(lathe([(0.7, -0.1)] + [(0.78 * cos(a), 0.42 * sin(a)) for a in (pi / 2 * k / 8 for k in range(8))] + [(0, 0.42)], "base_twill", 32), (0, 0, H - 0.1))
-    # Rim binding, back opening binding and adjuster strap.
-    edge = [dome(pi / 2 + 2 * pi * i / 150, rim(pi / 2 + 2 * pi * i / 150)) for i in range(150)]
-    tube(edge, 0.13, "base_twill", True, 8)
-    strap = [V((9.15 * cos(a) * 0.95, 10.35 * sin(a), 0.75)) for a in (pi / 2 + (k / 24 - 0.5) * 1.02 for k in range(25))]
+        ring(e + nn * 0.02, 0.25, 0.075, "thread_tone", nn, 28, 8)
+        hole = lathe([(0, 0.0), (0.22, 0.0)], "dark", 20)
+        hole.data.transform(Matrix.Translation(e + nn * 0.045) @ nn.to_track_quat("Z", "Y").to_matrix().to_4x4())
+    move(lathe([(0.7, -0.2), (0.78, -0.02)] + [(0.78 * cos(a), 0.44 * sin(a)) for a in (pi / 2 * k / 8 for k in range(8))] + [(0, 0.44)], "base_twill", 36), (0, 0, H + 0.04))
+    # Bound rim, its topstitch, and the adjuster strap over the back opening.
+    ring_at = lambda up: [dome(az, min(0.99, rim(az) + up)) for az in (pi / 2 + 2 * pi * i / 220 for i in range(220))]
+    tube(ring_at(0), 0.11, "base_twill", True, 8)
+    stitches(ring_at(0.045), out, length=0.24, gap=0.12, r=0.024, mat="thread_tone", closed=True, lift=0.012)
+    strap = [V(((A + 0.14) * cos(a), (B + 0.14) * sin(a), 0.85)) for a in (pi / 2 + (k / 24 - 0.5) * 1.06 for k in range(25))]
     ribbon(strap, 1.5, 0.16, "base_twill", lambda i, t: (0, 0, 1))
-    move(plate(rect(2.0, 1.9, 0.2), 0.16, "brass", 0.05, [rect(1.2, 1.2, 0.1)[::-1]]), (1.6, 10.36, 0.75), (0, 0, -9))
-    # Brim: pre-curved, stiffened, five rows of stitching.
-    span, nu, nv = math.radians(66), 64, 18
+    move(plate(rect(2.0, 1.9, 0.2), 0.16, "brass", 0.05, [rect(1.2, 1.2, 0.1)[::-1]]), (1.6, B + 0.16, 0.85), (0, 0, -9))
 
-    def brim(u, v):
-        a = -pi / 2 + u * span
-        i = dome(a, 0.0)
-        reach = 7.3 * max(0.0, 1 - abs(u) ** 2.6) ** 0.62
-        x = i.x * (1 + 0.05 * v * (1 - abs(u))) 
-        y = i.y + 0.35 - (reach + 0.35) * v
-        return V((x, y, 0.2 - 0.9 * v - 0.034 * x * x * v ** 0.7 * min(1, reach / 4)))
-
+    # Visor: drafted flat as a pattern piece, then bent.
+    half = [(K, -B * math.sqrt(1 - (K / A) ** 2) - 0.05), (8.3, -4.2), (8.75, -6.4), (9.1, -9.2), (8.5, -12.2), (6.5, -14.9), (3.4, -16.6), (0, -17.1)]
+    outer = resample(spline([(x, y, 0) for x, y in half] + [(-x, y, 0) for x, y in half[-2::-1]], 14), 0.2)
+    nu, nv = 96, 22
+    a0 = math.acos(K / A)
     verts, uv = [], []
     for j in range(nv + 1):
         for i in range(nu + 1):
-            p = brim(2 * i / nu - 1, j / nv)
-            verts.append(p), uv.append((p.x / 10, p.y / 10))
+            q = outer[round(i / nu * (len(outer) - 1))]
+            a = -a0 - (pi - 2 * a0) * i / nu
+            p = V((A * 0.985 * cos(a), B * 0.985 * sin(a), 0)).lerp(q, j / nv)
+            verts.append(V((p.x, p.y, visor(p.x, p.y))))
+            uv.append((p.x / 10, p.y / 10))
     k = nu + 1
-    b = mesh("brim", verts, [(j * k + i, (j + 1) * k + i, (j + 1) * k + i + 1, j * k + i + 1) for j in range(nv) for i in range(nu)], "base_twill", uv, 60)
+    b = mesh("visor", verts, [(j * k + i, j * k + i + 1, (j + 1) * k + i + 1, (j + 1) * k + i) for j in range(nv) for i in range(nu)], "base_twill", uv, 60)
+    if b.data.polygons[nu * nv // 2].normal.z < 0:
+        b.data.flip_normals()
     modify(b, "SOLIDIFY", thickness=0.3, offset=-1)
-    tube([brim(2 * i / 90 - 1, 1) - V((0, 0, 0.15)) for i in range(91)], 0.17, "base_twill", n=10)
-    for v in (0.2, 0.36, 0.52, 0.68, 0.84):
-        stitches([brim(2 * i / 80 - 1, v) for i in range(5, 76)], (0, -0.15, 1), length=0.28, gap=0.13, r=0.028, mat="thread_tone", lift=0.015)
-    project([crown], 0, 5.0, 11, 5, 48, 24, 0.045, soft=2)
+    bend = lambda p, dz=0.0: V((p.x, p.y, visor(p.x, p.y) + dz))
+    tube([bend(p, -0.15) for p in outer], 0.17, "base_twill", n=10)
+    for row in range(6):  # rows run parallel to the edge until they meet the crown
+        gap, line = 0.42 + 0.82 * row, []
+        for i in range(1, len(outer) - 1):
+            t = (outer[i + 1] - outer[i - 1]).normalized()
+            p = outer[i] + V((t.y, -t.x, 0)) * gap
+            clear = min((p - o).length for o in outer) > gap - 0.03
+            if clear and (p.x / A) ** 2 + (p.y / B) ** 2 > 1.05:
+                line.append(bend(p))
+        stitches(line, (0, 0, 1), length=0.26, gap=0.13, r=0.026, mat="thread_tone", lift=0.012)
+    project([crown], 0, 5.75, 11, 5, 48, 24, 0.045, soft=2)
+    # Rest on the two sides of the visor and the back of the rim, as a cap does on a table.
+    for ob in bpy.context.scene.objects:
+        move(ob, rot=(3.0, 0, 0))
     return 4.0
 
 
@@ -841,7 +880,7 @@ def candle():
     tube(spline([(0, 0, 6.9), (0.02, 0, 7.6), (0.1, -0.03, 8.1)], 6), 0.09, "ivory", n=8)
     tube([(0.1, -0.03, 8.1), (0.15, -0.05, 8.35)], 0.095, "dark", n=8)
     lid = plate(circle(4.15, 96), 0.9, "maple", 0.16)
-    move(lid, (4.6, 3.6, 4.1), (-14, 0, 0))
+    move(lid, (5.2, 4.65, 4.17), (10, 0, 0))  # leans against the back of the glass without entering it
     wrap_print(R, 4.35, 7, 5.5)
     return 1.0
 

@@ -35,6 +35,12 @@ type Look = THREE.MeshPhysicalMaterialParameters & {
   normal_?: string;
   tiles?: number;
   bump?: number;
+  /** Clear material: how opaque it is where it is seen edge-on; `opacity` is the value seen straight through. */
+  edge?: number;
+  /** Glass block shows the studio through it; a mirror shows it on its face. */
+  optics?: "refract" | "reflect";
+  /** false = even gloss, without handling marks. */
+  worn?: boolean;
 };
 
 const cloth = { roughness: 0.92, sheen: 0.35, sheenRoughness: 0.6, sheenColor: 0xffffff, side: THREE.DoubleSide } as const;
@@ -42,42 +48,42 @@ const metal = { metalness: 1, envMapIntensity: 1.15 } as const;
 
 /** Look of every material name used in public/models. */
 const LOOKS: Record<string, Look> = {
-  base_powder: { tint: 1, roughness: 0.46, normal_: "powder", tiles: 2.2, bump: 0.9, clearcoat: 0.12, clearcoatRoughness: 0.5 },
-  base_ceramic: { tint: 1, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.05 },
-  base_plastic: { tint: 1, roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.3 },
-  base_resin: { tint: 1, roughness: 0.38, clearcoat: 0.45, clearcoatRoughness: 0.22 },
+  base_powder: { tint: 1, roughness: 0.58, normal_: "powder", tiles: 2.6, bump: 1.3, clearcoat: 0.08, clearcoatRoughness: 0.55 },
+  base_ceramic: { tint: 1, roughness: 0.34, normal_: "wavy", tiles: 1.1, bump: 0.35, clearcoat: 1, clearcoatRoughness: 0.09 },
+  base_plastic: { tint: 1, roughness: 0.52, normal_: "powder", tiles: 3.5, bump: 0.35, clearcoat: 0.2, clearcoatRoughness: 0.4 },
+  base_resin: { tint: 1, roughness: 0.5, normal_: "wavy", tiles: 2.4, bump: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.32 },
   base_paper: { tint: 1, roughness: 0.72, normal_: "paper", tiles: 2.4, bump: 0.35 },
   base_paper_inner: { tint: 0.86, roughness: 0.8, normal_: "paper", tiles: 2.4, bump: 0.35 },
   base_linen: { tint: 1, roughness: 0.82, map_: "canvas", normal_: "canvas", tiles: 3, bump: 1 },
-  base_canvas: { tint: 1, ...cloth, map_: "canvas", normal_: "canvas", tiles: 2.4, bump: 0.75 },
+  base_canvas: { tint: 1, ...cloth, map_: "canvas", normal_: "canvas", tiles: 2.4, bump: 1 },
   base_webbing: { tint: 0.97, ...cloth, map_: "webbing", normal_: "webbing", tiles: 4, bump: 0.9 },
-  base_jersey: { tint: 1, ...cloth, map_: "jersey", normal_: "jersey", tiles: 2.6, bump: 0.7 },
+  base_jersey: { tint: 1, ...cloth, map_: "jersey", normal_: "jersey", tiles: 2.6, bump: 1.1 },
   base_rib: { tint: 0.96, ...cloth, map_: "jersey", normal_: "jersey", tiles: 1.6, bump: 1.3 },
-  base_twill: { tint: 1, ...cloth, map_: "twill", normal_: "twill", tiles: 3.2, bump: 0.8 },
+  base_twill: { tint: 1, ...cloth, map_: "twill", normal_: "twill", tiles: 2.6, bump: 1.5 },
   base_plush: { tint: 1, roughness: 1, sheen: 1, sheenRoughness: 0.38, sheenColor: 0xffffff, map_: "plush", normal_: "plush", tiles: 1.5, bump: 1 },
   base_waffle: { tint: 1, ...cloth, map_: "waffle", normal_: "waffle", tiles: 1.5, bump: 1.2 },
   base_leaf: { tint: 1, ...cloth, map_: "canvas", normal_: "canvas", tiles: 6, bump: 0.4 },
-  base_leather: { tint: 1, roughness: 0.5, map_: "leather", normal_: "leather", tiles: 2.6, bump: 0.8, clearcoat: 0.12, clearcoatRoughness: 0.45 },
-  base_metal: { tint: 1, metalness: 0.7, roughness: 0.34, clearcoat: 0.5, clearcoatRoughness: 0.25 },
+  base_leather: { tint: 1, roughness: 0.5, map_: "leather", normal_: "leather", tiles: 2.6, bump: 1.2, clearcoat: 0.12, clearcoatRoughness: 0.45 },
+  base_metal: { tint: 1, metalness: 0.7, roughness: 0.4, normal_: "powder", tiles: 4, bump: 0.25, clearcoat: 0.4, clearcoatRoughness: 0.3 },
   base_kraft: { tint: 1, roughness: 0.86, map_: "kraft", normal_: "paper", tiles: 1.6, bump: 0.3, side: THREE.DoubleSide },
   base_speckle: { tint: 1, roughness: 0.52, map_: "speckle", normal_: "powder", tiles: 1.4, bump: 0.5, clearcoat: 0.15, clearcoatRoughness: 0.5 },
-  base_pique: { tint: 1, ...cloth, map_: "pique", normal_: "pique", tiles: 1.5, bump: 0.8 },
+  base_pique: { tint: 1, ...cloth, map_: "pique", normal_: "pique", tiles: 1.5, bump: 1.1 },
   thread_tone: { tint: 1, lift: 0.16, roughness: 0.75 },
   patch: { tint: 0.8, ...cloth, map_: "twill", normal_: "twill", tiles: 4, bump: 0.7 },
   lid: { tint: 0.92, metalness: 0.85, roughness: 0.36, normal_: "brushed", tiles: 1.2, bump: 0.8 },
   thread_dark: { color: 0x1d2433, roughness: 0.75 },
   lining: { color: 0x26262a, ...cloth },
-  walnut: { map_: "walnut", normal_: "walnut", tiles: 0.8, bump: 0.8, roughness: 0.52, clearcoat: 0.15, clearcoatRoughness: 0.45 },
-  maple: { map_: "maple", normal_: "maple", tiles: 0.8, bump: 0.6, roughness: 0.55, clearcoat: 0.12, clearcoatRoughness: 0.45 },
+  walnut: { map_: "walnut", normal_: "walnut", tiles: 0.8, bump: 1, roughness: 0.6, clearcoat: 0.1, clearcoatRoughness: 0.5 },
+  maple: { map_: "maple", normal_: "maple", tiles: 0.8, bump: 0.9, roughness: 0.62, clearcoat: 0.08, clearcoatRoughness: 0.5 },
   recycled: { map_: "recycled", normal_: "recycled", tiles: 0.75, bump: 0.8, roughness: 0.3, clearcoat: 0.7, clearcoatRoughness: 0.18, side: THREE.DoubleSide },
   label: { color: 0xf1ebdd, ...cloth, map_: "canvas", normal_: "canvas", tiles: 5, bump: 0.6 },
   pages: { color: 0xf4eedf, roughness: 0.95, normal_: "brushed", tiles: 3, bump: 1.6 },
-  steel: { color: 0xc9cbce, roughness: 0.2, ...metal },
+  steel: { color: 0xc9cbce, roughness: 0.24, normal_: "wavy", tiles: 3, bump: 0.4, ...metal },
   steel_brushed: { color: 0xe2e4e7, roughness: 0.36, normal_: "brushed", tiles: 1.6, bump: 0.8, ...metal },
-  brass: { color: 0xb08d4f, roughness: 0.32, ...metal },
+  brass: { color: 0xb8935a, roughness: 0.36, normal_: "wavy", tiles: 3, bump: 0.5, ...metal },
   gold: { color: 0xc9a14a, roughness: 0.28, ...metal },
-  plaque: { tint: 1, metalness: 0.25, roughness: 0.4, clearcoat: 0.4, clearcoatRoughness: 0.25 },
-  dark: { color: 0x17171a, roughness: 0.35 },
+  plaque: { tint: 1, metalness: 0.25, roughness: 0.45, normal_: "brushed", tiles: 2, bump: 0.35, clearcoat: 0.3, clearcoatRoughness: 0.3 },
+  dark: { color: 0x17171a, roughness: 0.42, normal_: "powder", tiles: 4, bump: 0.3 },
   groove: { color: 0x1c130d, roughness: 1 },
   tape: { color: 0x1d2433, ...cloth, map_: "twill", normal_: "twill", tiles: 6 },
   cord: { color: 0x1d2433, roughness: 0.9, normal_: "twill", tiles: 8, bump: 1.2 },
@@ -89,7 +95,7 @@ const LOOKS: Record<string, Look> = {
   stem: { color: 0x7c7f58, roughness: 0.8 },
   lavender: { color: 0x6f6795, roughness: 0.9 },
   satin: { color: 0xb8975a, roughness: 0.42, sheen: 1, sheenRoughness: 0.25, side: THREE.DoubleSide },
-  bamboo: { color: 0xf2dcb8, map_: "bamboo", normal_: "bamboo", tiles: 1, bump: 0.6, roughness: 0.5, clearcoat: 0.15, clearcoatRoughness: 0.4 },
+  bamboo: { color: 0xf6dfba, map_: "bamboo", normal_: "bamboo", tiles: 1, bump: 0.9, roughness: 0.56, clearcoat: 0.1, clearcoatRoughness: 0.45 },
   cork: { map_: "cork", normal_: "cork", tiles: 1.6, bump: 0.9, roughness: 0.92 },
   kraft: { color: 0xc6a27a, roughness: 0.86, map_: "kraft", normal_: "paper", tiles: 1.6, bump: 0.3, side: THREE.DoubleSide },
   soap: { map_: "soap", normal_: "soap", tiles: 0.8, bump: 0.8, roughness: 0.46, sheen: 0.4, sheenRoughness: 0.5, sheenColor: 0xfff4e0 },
@@ -101,14 +107,14 @@ const LOOKS: Record<string, Look> = {
   twine: { color: 0xc2a578, roughness: 0.95, normal_: "twill", tiles: 10, bump: 1.4 },
   wax: { color: 0xf6ecd8, roughness: 0.42, sheen: 0.5, sheenRoughness: 0.5, sheenColor: 0xfff4e0 },
   label_paper: { color: 0xf3ecdc, roughness: 0.85, normal_: "paper", tiles: 3, bump: 0.3 },
-  mirror: { color: 0xc3ced3, roughness: 0.06, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.02 },
-  oil: { color: 0x7a3a10, roughness: 0.1 },
-  amber: { color: 0x6b2c0c, roughness: 0.04, transparent: true, opacity: 0.72, clearcoat: 1, clearcoatRoughness: 0.02, depthWrite: false },
-  ivory: { color: 0xf3ead8, roughness: 0.4 },
+  mirror: { color: 0xcdd6da, roughness: 0.04, metalness: 0.35, worn: false, optics: "reflect" },
+  oil: { color: 0x8c4a0c, roughness: 0.1 },
+  amber: { color: 0x8a4408, roughness: 0.05, normal_: "wavy", tiles: 1.2, bump: 0.35, worn: false, transparent: true, opacity: 0.62, edge: 0.95, clearcoat: 1, clearcoatRoughness: 0.02, depthWrite: false },
+  ivory: { color: 0xf3ead8, roughness: 0.45, normal_: "wavy", tiles: 3 },
   // Alpha blending, not transmission: the page behind the canvas has to show through.
-  clear: { color: 0xeef5f4, roughness: 0.03, transparent: true, opacity: 0.3, clearcoat: 1, clearcoatRoughness: 0.02, depthWrite: false },
-  crystal: { color: 0xe3eeef, roughness: 0.02, transparent: true, opacity: 0.5, clearcoat: 1, clearcoatRoughness: 0.01, envMapIntensity: 1.3, depthWrite: false, side: THREE.DoubleSide },
-  clear_edge: { color: 0xd5e6e3, roughness: 0.06, transparent: true, opacity: 0.72, clearcoat: 1, depthWrite: false, side: THREE.DoubleSide },
+  clear: { color: 0xe6eeec, roughness: 0.04, normal_: "wavy", tiles: 1.2, bump: 0.35, worn: false, transparent: true, opacity: 0.1, edge: 0.75, clearcoat: 1, clearcoatRoughness: 0.02, depthWrite: false },
+  crystal: { color: 0xdfe9ea, roughness: 0.02, worn: false, optics: "refract", transparent: true, opacity: 0.42, edge: 0.85, clearcoat: 1, clearcoatRoughness: 0.01, envMapIntensity: 1.5, depthWrite: false, side: THREE.DoubleSide },
+  clear_edge: { color: 0xcfe0dd, roughness: 0.06, worn: false, transparent: true, opacity: 0.45, edge: 0.85, clearcoat: 1, depthWrite: false, side: THREE.DoubleSide },
   frost: { color: 0xf0f4f4, roughness: 0.35, transparent: true, opacity: 0.55, clearcoat: 0.5, depthWrite: false, side: THREE.DoubleSide },
 };
 
@@ -183,8 +189,23 @@ const POSES: Record<string, Pose> = {
 
 const SCENE: Pose = { yaw: -0.4, pitch: 0.26, fit: 1.04 };
 
-const FOV = 24;
+const FOV = 16.1; // an 85 mm lens on a full-frame camera
 const ART_MAX = 1536;
+
+// Colours pass unchanged up to 80% and only highlights roll off, as on a camera. The built-in curves shift brand colours.
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace("vec3 CustomToneMapping( vec3 color ) { return color; }", `vec3 CustomToneMapping( vec3 color ) {
+  color *= toneMappingExposure;
+  float peak = max( color.r, max( color.g, color.b ) );
+  if ( peak < .8 ) return color;
+  float soft = 1. - .04 / ( peak - .6 );
+  return mix( color * soft / peak, vec3( soft ), 1. - 1. / ( .15 * ( peak - soft ) + 1. ) );
+}`);
+/** Glass facets: each one bends light its own way, so it shows another bright or dark part of the studio, a little apart per colour. */
+const OPTICS = { refract: `vec3 bent = transformDirectionByInverseViewMatrix( refract( normalize( - vViewPosition ), normal, .66 ), viewMatrix ), seen;
+  for ( int i = 0; i < 3; i ++ ) seen[ i ] = .5 + .5 * sin( dot( bent, vec3( 9., 6., 7. ) ) + float( i ) * .22 );
+  outgoingLight = outgoingLight * .45 + mix( vec3( .16, .2, .22 ), vec3( 1. ), smoothstep( .1, .8, seen ) ) * .8;`,
+  reflect: `vec3 seen = transformDirectionByInverseViewMatrix( reflect( normalize( - vViewPosition ), normal ), viewMatrix );
+  outgoingLight = outgoingLight * .4 + mix( vec3( .24, .28, .3 ), vec3( .62, .65, .66 ), smoothstep( .15, .85, .5 + .5 * sin( dot( seen, vec3( 26., 20., 0. ) ) ) ) );` };
 
 /** Softboxes in a warm grey room: reflections do most of the work of making products look real. */
 function studio(): THREE.Scene {
@@ -192,21 +213,27 @@ function studio(): THREE.Scene {
   const wall = new THREE.Mesh(new THREE.SphereGeometry(20, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide,
     vertexShader: "varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }",
-    fragmentShader: "varying float h; void main(){ gl_FragColor = vec4(mix(vec3(.30,.285,.265), vec3(.62,.62,.63), smoothstep(-.5,.8,h)),1.); }",
+    fragmentShader: "varying float h; void main(){ gl_FragColor = vec4(mix(vec3(.30,.295,.285), vec3(.42,.42,.425), smoothstep(-.6,.8,h)),1.); }",
   }));
   room.add(wall);
   const box = (w: number, h: number, power: number, x: number, y: number, z: number, tone = 0xffffff) => {
-    const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(tone).multiplyScalar(power), side: THREE.DoubleSide }));
+    // Brighter in the middle than at the frame, like the diffuser cloth of a real softbox.
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.ShaderMaterial({
+      side: THREE.DoubleSide, transparent: true, uniforms: { tone: { value: new THREE.Color(tone).multiplyScalar(power) } },
+      vertexShader: "varying vec2 u; void main(){ u = uv*2.-1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }",
+      fragmentShader: "varying vec2 u; uniform vec3 tone; void main(){ vec2 e = smoothstep(1., .72, abs(u)); gl_FragColor = vec4(tone * (.55 + .45*exp(-dot(u,u)*1.4)), e.x*e.y); }",
+    }));
     panel.position.set(x, y, z);
     panel.lookAt(0, 0, 0);
     room.add(panel);
   };
-  box(12, 9, 5.5, 0, 13, 3);
-  box(4, 13, 7, -13, 4, 6, 0xfff6ea);
-  box(2.4, 13, 5, 13, 3, 3, 0xeef4ff);
-  box(9, 3, 1.6, 3, 1, 15);
-  box(3, 10, 3, -7, 3, -13);
-  box(6, 14, 0.02, 9.5, 2, 11); // dark flag: gives glossy edges something to contrast with
+  box(13, 10, 6, -1, 13, 2);
+  box(7, 13, 10, -12, 5, 6, 0xfffaf4);
+  box(2, 13, 9, 13, 3, 0, 0xf4f8ff);
+  box(15, 9, 1.9, -2, 5, 15);
+  box(4, 11, 5, -8, 4, -12);
+  box(5, 9, 4, 8, 5, -12, 0xf2f6ff);
+  box(6, 14, 0.05, 9.5, 2, 11); // dark flag: gives glossy edges something to contrast with
   return room;
 }
 
@@ -272,7 +299,7 @@ function contactShadow(renderer: THREE.WebGLRenderer, scene: THREE.Scene, model:
   return { plane, dispose: () => (a.dispose(), plane.geometry.dispose(), plane.material.dispose()) };
 }
 
-type Part = { id: string; root: THREE.Object3D; looks: Map<string, THREE.MeshPhysicalMaterial>; print?: THREE.Mesh; layer: Layer };
+type Part = { id: string; root: THREE.Object3D; looks: Map<string, THREE.MeshPhysicalMaterial>; print?: THREE.Mesh; layer: Layer; /** Surface relief under the print, so ink follows the weave or grain. */ under?: { map: THREE.Texture; bump: number } };
 /** Product colour and print: one colour canvas and one relief canvas, reused while the customer types. */
 function layer() {
   return {
@@ -287,7 +314,8 @@ const freeLayer = (l: Layer) => { l.inkMap?.dispose(); l.reliefMap?.dispose(); l
 /** Client only. Throws when WebGL is unavailable, so the caller can show the thumbnail instead. */
 export function createViewer(canvas: HTMLCanvasElement): Viewer {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "high-performance" });
-  renderer.toneMapping = THREE.LinearToneMapping; // filmic curves shift brand colours
+  renderer.toneMapping = THREE.CustomToneMapping;
+  renderer.toneMappingExposure = 1.06;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
@@ -297,17 +325,17 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
   const room = studio();
   const env = pmrem.fromScene(room, 0.015);
   scene.environment = env.texture;
-  scene.environmentIntensity = 0.62;
+  scene.environmentIntensity = 0.66;
   room.traverse((o) => o instanceof THREE.Mesh && (o.geometry.dispose(), (o.material as THREE.Material).dispose()));
   pmrem.dispose();
 
-  const key = new THREE.DirectionalLight(0xfff4e6, 2.1);
+  const key = new THREE.DirectionalLight(0xfffaf3, 1.75);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
-  key.shadow.radius = 5;
+  key.shadow.radius = 9;
   key.shadow.normalBias = 0.05;
   key.shadow.bias = -0.0008;
-  const rim = new THREE.DirectionalLight(0xe8f0ff, 0.7);
+  const rim = new THREE.DirectionalLight(0xeaf1ff, 1.3);
   scene.add(key, key.target, rim, rim.target);
 
   const pivot = new THREE.Group();
@@ -333,8 +361,8 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
   const now = { yaw: 0, pitch: 0, zoom: 1, fx: 0, fy: 0 };
   const goal = { ...now };
 
-  function texture(name: string, srgb: boolean, tiles: number) {
-    const id = `${name}@${tiles}`;
+  function texture(name: string, srgb: boolean, tiles: number, turn = 0) {
+    const id = `${name}@${tiles}@${turn}`;
     let t = textures.get(id);
     if (!t) {
       // A texture that fails to load leaves a plain material; it must not block the studio.
@@ -346,6 +374,7 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
       t = t!;
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.repeat.setScalar(tiles);
+      t.rotation = turn;
       t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
       if (srgb) t.colorSpace = THREE.SRGBColorSpace;
       textures.set(id, t);
@@ -353,15 +382,28 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
     return t;
   }
 
-  function build(name: string) {
-    const { tint, lift, map_, normal_, tiles = 1, bump = 1, ...rest } = LOOKS[name] ?? { roughness: 0.6 };
+  function build(name: string, turn = 0) {
+    const { tint, lift, map_, normal_, tiles = 1, bump = 1, edge, optics, worn = !LOOKS[name]?.side, ...rest }: Look = LOOKS[name] ?? { roughness: 0.6 };
     const m = new THREE.MeshPhysicalMaterial({ ...rest, vertexColors: true });
     m.name = name;
     // Fabric albedo is a light grey weave: linear data keeps the tint accurate.
-    if (map_) m.map = texture(map_, ["walnut", "maple", "recycled", "cork", "soap", "bark", "endgrain"].includes(map_), tiles);
+    if (map_) m.map = texture(map_, ["walnut", "maple", "recycled", "cork", "soap", "bark", "endgrain"].includes(map_), tiles, turn);
     if (normal_) {
-      m.normalMap = texture(`${normal_}_n`, false, tiles);
+      m.normalMap = texture(`${normal_}_n`, false, tiles, turn);
       m.normalScale.setScalar(bump);
+    }
+    if (worn) {
+      m.roughnessMap = texture("smudge", false, 0.7);
+      m.roughness = Math.min(1, m.roughness / 0.82); // the map averages 0.82
+    }
+    if (edge || optics) {
+      m.onBeforeCompile = (s) => {
+        s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", `${optics ? OPTICS[optics] : ""}
+          ${edge ? `diffuseColor.a = mix(diffuseColor.a, ${edge.toFixed(2)}, pow(1. - abs(dot(normal, normalize(vViewPosition))), 2.5));
+          diffuseColor.a = max(diffuseColor.a, min(1., dot(outgoingLight, vec3(.333)) - .55)); // reflections stay visible on clear glass` : ""}
+          #include <opaque_fragment>`);
+      };
+      m.customProgramCacheKey = () => `edge${edge}${optics}`;
     }
     return m;
   }
@@ -378,7 +420,40 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
     drawPrint(part);
   }
 
-  function drawPrint({ id, print, layer: l }: Part) {
+  /** The print has its own 0-1 UV, so the relief of the material behind it is repeated to the same physical scale. */
+  function findUnder(part: Part) {
+    const { print } = part;
+    if (!print) return;
+    const { position: p, normal: n, uv } = print.geometry.attributes, idx = print.geometry.index;
+    if (!p || !n || !uv || !idx) return;
+    const at = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, i: number) => new THREE.Vector3().fromBufferAttribute(a as THREE.BufferAttribute, i);
+    // The triangle nearest to the middle of the artwork.
+    let best = 0, near = Infinity;
+    for (let i = 0; i < idx.count; i += 3) { const v = idx.getX(i), d = Math.hypot(uv.getX(v) - 0.5, uv.getY(v) - 0.5); if (d < near) [near, best] = [d, i]; }
+    const [a, b, c] = [0, 1, 2].map((k) => idx.getX(best + k)) as [number, number, number], m = print.matrixWorld;
+    const [A, B, C] = [a, b, c].map((v) => at(p, v).applyMatrix4(m)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+    const out = at(n, a).transformDirection(m), from = A.clone().add(B).add(C).divideScalar(3).addScaledVector(out, 0.5);
+    const hit = new THREE.Raycaster(from, out.clone().negate(), 0, 2).intersectObject(part.root, true).find((h) => h.object !== print);
+    const name = ((hit?.object as THREE.Mesh | undefined)?.material as THREE.Material | undefined)?.name ?? "", look = LOOKS[name];
+    if (!look?.normal_) return;
+    const uvOf = (v: number) => new THREE.Vector2(uv.getX(v), uv.getY(v)), u1 = uvOf(b).sub(uvOf(a)), u2 = uvOf(c).sub(uvOf(a)), det = u1.x * u2.y - u2.x * u1.y;
+    if (!det) return;
+    const e1 = B.clone().sub(A), e2 = C.clone().sub(A);
+    const wide = e1.clone().multiplyScalar(u2.y).addScaledVector(e2, -u1.y).divideScalar(det).length(), high = e2.clone().multiplyScalar(u1.x).addScaledVector(e1, -u2.x).divideScalar(det).length();
+    const map = texture(`${look.normal_}_n`, false, look.tiles ?? 1).clone(), k = (look.tiles ?? 1) / 10;
+    map.repeat.set(wide * k, high * k);
+    // The image may still be on its way; a copy made earlier has to be told when it arrives.
+    const later: Promise<void> = Promise.all(pending).then(() => {
+      pending.delete(later);
+      if (!model?.parts.includes(part)) return map.dispose();
+      map.needsUpdate = true;
+      part.under = { map, bump: look.bump ?? 1 };
+      drawPrint(part);
+    });
+    pending.add(later);
+  }
+
+  function drawPrint({ id, print, layer: l, under }: Part) {
     if (!print) return;
     const { ink, relief, color } = l, { canvas: source, technique } = l.art;
     print.visible = !!source && source.width > 0;
@@ -472,7 +547,10 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
     const mapWas = m.map;
     m.map = inkMap;
     m.bumpMap = raised ? reliefMap : null;
-    if (bumpWas !== m.bumpMap || mapWas !== m.map) m.needsUpdate = true;
+    const grainWas = m.normalMap;
+    m.normalMap = raised ? null : (under?.map ?? null);
+    if (under) m.normalScale.setScalar(under.bump * 0.8);
+    if (grainWas !== m.normalMap || bumpWas !== m.bumpMap || mapWas !== m.map) m.needsUpdate = true;
     wake();
   }
 
@@ -601,6 +679,7 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
       for (const t of Object.values(m)) if (t instanceof THREE.Texture && !shared.has(t)) t.dispose();
       m.dispose();
     }
+    part.under?.map.dispose();
     if (part.layer !== solo) freeLayer(part.layer);
   }
   function unload() {
@@ -630,7 +709,7 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
       // Uploaded models keep their own materials, except for names this viewer knows.
       const keep = !!file && !(name in LOOKS);
       if (!keep && !g.attributes.color) g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(g.attributes.position!.count * 3).fill(1), 3));
-      if (!looks.has(name)) looks.set(name, keep ? own : build(name));
+      if (!looks.has(name)) looks.set(name, keep ? own : build(name, id === "board" ? Math.PI / 2 : 0)); // the grain of a board runs along its length
       if (!keep) own.dispose();
       o.material = looks.get(name)!;
       o.castShadow = !/clear|frost|crystal/.test(name);
@@ -661,7 +740,7 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
     pivot.add(shadow.plane);
 
     const r = size.length() / 2;
-    key.position.set(-r * 1.1, r * 1.7, r * 1.9);
+    key.position.set(-r * 1.05, r * 1.45, r * 2.3);
     rim.position.set(r * 1.5, r, -r * 1.4);
     Object.assign(key.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 0.1, far: r * 5 });
     key.shadow.camera.updateProjectionMatrix();
@@ -669,7 +748,7 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
     camera.far = r * 40;
     camera.updateProjectionMatrix();
     model = { parts, scene: scene_, shadow, reach: 1 };
-    parts.forEach(paint);
+    parts.forEach((p) => (findUnder(p), paint(p)));
   }
 
   return {

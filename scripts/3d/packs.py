@@ -128,14 +128,16 @@ def twine_bow(x, z):
     tube([(x, y - 0.4 + 0.3 * cos(a), z + 0.12 + 0.34 * sin(a)) for a in (2 * pi * k / 16 for k in range(16))], 0.15, "twine", True, 8)
 
 
-def eucalyptus(base, tip, sag, pairs=7, size=1.35):
-    a, b = V(base), V(tip)
-    stem = spline([a, a.lerp(b, 0.5) + V((0, 0, sag)), b], 14)
+def eucalyptus(base, via, tip, pairs=7, size=1.35):
+    """The stem rises inside the box to `via`, then arches over the rim. Leaves start above the rim."""
+    a, b = V(via), V(tip)
+    stem = spline([V(base), a, a.lerp(b, 0.55) + V((0, 0, 0.9)), b], 14)
     tube(stem, 0.09, "stem", n=7, scale=lambda f: 1 - 0.6 * f)
-    along = (b - a).normalized()
+    low = next(i for i, p in enumerate(stem) if p.z > H + 1.6)
     for k in range(pairs):
-        f = (k + 0.8) / pairs
-        p, r = stem[min(len(stem) - 1, int(f * (len(stem) - 1)))], size * (1.1 - 0.55 * f)
+        f = (k + 0.5) / pairs
+        i = min(len(stem) - 2, low + int(f * (len(stem) - 1 - low)))
+        p, r, along = stem[i], size * (1.1 - 0.55 * f), (stem[i + 1] - stem[i - 1]).normalized()
         for s in (-1, 1):
             out = (along.cross(V((0, 0, 1))).normalized() * s + along * 0.45 + V((0, 0, random.uniform(0.1, 0.6)))).normalized()
             nn = (V((0, -0.35, 1)) + V([random.uniform(-0.4, 0.4) for _ in range(3)])).normalized()
@@ -165,12 +167,23 @@ def lavender(base, tip):
             bud.data.transform(Matrix.Translation(c + (u * cos(t) + w * sin(t)) * r) @ axis.to_track_quat("Z", "Y").to_matrix().to_4x4())
 
 
+def clear_of_walls():
+    """Greenery may lean over the rim but never pass through a wall or the lid."""
+    for ob in bpy.data.objects:
+        if ob.type != "MESH" or ob.data.materials[0].name not in ("leaf", "stem", "lavender"):
+            continue
+        for v in ob.data.vertices:
+            x, y, z = ob.matrix_world @ v.co
+            assert z > H + 0.45 or (abs(x) < W / 2 - 0.4 and abs(y) < D / 2 - 0.4), f"{ob.name} passes through the box at {x:.1f} {y:.1f} {z:.1f}"
+            assert y < D / 2 + max(0, z - H - 0.5) * math.tan(math.radians(TILT)), f"{ob.name} passes through the lid at {x:.1f} {y:.1f} {z:.1f}"
+
+
 def wedding():
     box("base_paper", "base_paper_inner", "foil", "ribbon")
     filler()
     satin_bow(-5.2, 4.1)
-    eucalyptus((-10.5, 5.5, 4), (-15.5, 2.0, 15.5), 1.6)
-    eucalyptus((-11.5, 4.5, 4), (-17.5, -2.5, 10.5), 1.8, 6, 1.15)
+    eucalyptus((-10.2, 5.4, 3.4), (-11.4, 4.8, 9.2), (-14.6, 2.2, 17.0))
+    eucalyptus((-11.2, 3.6, 3.4), (-12.4, 2.2, 8.6), (-17.6, -2.4, 12.6), 6, 1.15)
 
 
 def corporate():
@@ -192,4 +205,5 @@ if __name__ == "__main__":
             reset()
             bpy.ops.preferences.addon_enable(module="io_curve_svg")
             f()
+            clear_of_walls()
             export("pack_" + f.__name__, 5.0, prints=0)
