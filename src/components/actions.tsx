@@ -20,11 +20,14 @@ function useAction() {
 /** Tombol satu aksi yang berpindah halaman sesuai respons server. */
 export function GoButton({ path, children, line }: { path: string; children: React.ReactNode; line?: boolean }) {
   const { busy, error, run } = useAction();
+  const router = useRouter();
   return (
     <div className="space-y-2">
       <button className={line ? "btn-line" : "btn"} disabled={busy} onClick={() => run(async () => {
         const r = await api<{ url?: string; id?: string; orderId?: string }>(path);
-        location.assign(r.url ?? (r.id ? `/studio/canvas/${r.id}` : `/orders/${r.orderId}`));
+        const to = r.url ?? (r.id ? `/studio/canvas/${r.id}` : `/orders/${r.orderId}`);
+        if (!to.startsWith("/")) return location.assign(to);
+        router.push(to); router.refresh();
       })}>{busy ? "Memproses…" : children}</button>
       {error && <Notice>{error}</Notice>}
     </div>
@@ -169,4 +172,28 @@ export function DeleteKit({ id, name }: { id: string; name: string }) {
   const { busy, error, run } = useAction();
   const router = useRouter();
   return <><button className="text-sm font-semibold text-bad underline underline-offset-4" disabled={busy} onClick={() => confirm(`Hapus brand kit "${name}"?`) && run(async () => { await api("brand-kits", "DELETE", { id }); router.refresh(); })}>Hapus</button>{error && <Notice>{error}</Notice>}</>;
+}
+
+export function TestimonialForm({ orderId, old, name }: { orderId: string; old?: { name: string; role: string; quote: string; rating: number; status: string }; name: string }) {
+  const { busy, error, run } = useAction();
+  const router = useRouter();
+  return (
+    <form className="card space-y-4 p-5" onSubmit={(e) => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.currentTarget)); run(async () => { await api(`orders/${orderId}/testimonial`, "PUT", d); router.refresh(); }); }}>
+      <h2 className="font-serif text-2xl font-semibold">Bagaimana hasilnya?</h2>
+      {old && <Notice tone={old.status === "PUBLISHED" ? "ok" : "warn"}>{old.status === "PUBLISHED" ? "Testimoni Anda tampil di beranda. Jika diubah, kami periksa lagi dulu." : old.status === "PENDING" ? "Terima kasih. Testimoni Anda sedang kami periksa." : "Testimoni Anda sedang tidak ditampilkan."}</Notice>}
+      <label className="block"><span className="label">Nilai</span><select name="rating" className="field" defaultValue={old?.rating ?? 5}>{["Sangat puas", "Puas", "Cukup", "Kurang", "Mengecewakan"].map((l, i) => <option key={l} value={5 - i}>{5 - i} bintang: {l}</option>)}</select></label>
+      <label className="block"><span className="label">Cerita Anda (20-400 karakter)</span><textarea name="quote" className="field" rows={4} required minLength={20} maxLength={400} defaultValue={old?.quote} /></label>
+      <label className="block"><span className="label">Nama yang ditampilkan</span><input name="name" className="field" required minLength={2} maxLength={80} defaultValue={old?.name ?? name.slice(0, 80)} /></label>
+      <label className="block"><span className="label">Jabatan atau acara (opsional)</span><input name="role" className="field" maxLength={80} defaultValue={old?.role} /></label>
+      <label className="flex gap-3 text-sm"><input name="consent" type="checkbox" value="yes" required className="mt-0.5 size-5 shrink-0 accent-ink" />Saya setuju nama dan cerita ini ditampilkan di beranda dijiwa.merch.</label>
+      {error && <Notice>{error}</Notice>}
+      <button className="btn" disabled={busy}>{busy ? "Mengirim…" : old ? "Simpan perubahan" : "Kirim testimoni"}</button>
+    </form>
+  );
+}
+export function TestimonialStatus({ id, status }: { id: string; status: string }) {
+  const { busy, error, run } = useAction();
+  const router = useRouter();
+  const set = (to: string, label: string, cls: string) => status !== to && <button className={cls} disabled={busy} onClick={() => run(async () => { await api(`ops/testimonials/${id}`, "PATCH", { status: to }); router.refresh(); })}>{label}</button>;
+  return <div className="space-y-2"><div className="flex gap-2">{set("PUBLISHED", "Tampilkan", "btn")}{set("HIDDEN", "Sembunyikan", "btn-line")}</div>{error && <Notice>{error}</Notice>}</div>;
 }

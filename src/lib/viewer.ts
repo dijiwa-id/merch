@@ -14,7 +14,7 @@ export interface Viewer {
 }
 
 /** Models without a tintable part, with the colour of their print surface: hide the swatches and check ink contrast against this. */
-export const FIXED_COLOR: Record<string, string> = { coaster: "#7A5238", board: "#D9B98A", mirror: "#E3C48C", stand: "#E3C48C", diffuser: "#F3ECDC", clicker: "#D9B98A", keychain: "#F4F8F7", pouch: "#F1EBDD" };
+export const FIXED_COLOR: Record<string, string> = { coaster: "#7A5238", board: "#D9B98A", mirror: "#E3C48C", stand: "#E3C48C", diffuser: "#F3ECDC", clicker: "#D9B98A", keychain: "#F4F8F7", pouch: "#F1EBDD", usb: "#7A5238", woodtag: "#D9B98A", jar: "#F3ECDC", stamp: "#E3C48C", slice: "#DDBE92", crystal: "#F4F8F7", pin: "#E3C48C" };
 
 type Look = THREE.MeshPhysicalMaterialParameters & {
   /** Share of the product colour; a second value mixes towards white. */
@@ -48,6 +48,10 @@ const LOOKS: Record<string, Look> = {
   base_waffle: { tint: 1, ...cloth, map_: "waffle", normal_: "waffle", tiles: 1.5, bump: 1.2 },
   base_leaf: { tint: 1, ...cloth, map_: "canvas", normal_: "canvas", tiles: 6, bump: 0.4 },
   base_leather: { tint: 1, roughness: 0.5, map_: "leather", normal_: "leather", tiles: 2.6, bump: 0.8, clearcoat: 0.12, clearcoatRoughness: 0.45 },
+  base_metal: { tint: 1, metalness: 0.7, roughness: 0.34, clearcoat: 0.5, clearcoatRoughness: 0.25 },
+  base_kraft: { tint: 1, roughness: 0.86, map_: "kraft", normal_: "paper", tiles: 1.6, bump: 0.3, side: THREE.DoubleSide },
+  base_speckle: { tint: 1, roughness: 0.52, map_: "speckle", normal_: "powder", tiles: 1.4, bump: 0.5, clearcoat: 0.15, clearcoatRoughness: 0.5 },
+  base_pique: { tint: 1, ...cloth, map_: "pique", normal_: "pique", tiles: 1.5, bump: 0.8 },
   thread_tone: { tint: 1, lift: 0.16, roughness: 0.75 },
   patch: { tint: 0.8, ...cloth, map_: "twill", normal_: "twill", tiles: 4, bump: 0.7 },
   lid: { tint: 0.92, metalness: 0.85, roughness: 0.36, normal_: "brushed", tiles: 1.2, bump: 0.8 },
@@ -59,6 +63,7 @@ const LOOKS: Record<string, Look> = {
   label: { color: 0xf1ebdd, ...cloth, map_: "canvas", normal_: "canvas", tiles: 5, bump: 0.6 },
   pages: { color: 0xf4eedf, roughness: 0.95, normal_: "brushed", tiles: 3, bump: 1.6 },
   steel: { color: 0xc9cbce, roughness: 0.2, ...metal },
+  steel_brushed: { color: 0xe2e4e7, roughness: 0.36, normal_: "brushed", tiles: 1.6, bump: 0.8, ...metal },
   brass: { color: 0xb08d4f, roughness: 0.32, ...metal },
   gold: { color: 0xc9a14a, roughness: 0.28, ...metal },
   plaque: { tint: 1, metalness: 0.25, roughness: 0.4, clearcoat: 0.4, clearcoatRoughness: 0.25 },
@@ -69,6 +74,13 @@ const LOOKS: Record<string, Look> = {
   elastic: { color: 0x1a1a1c, ...cloth, normal_: "webbing", tiles: 8 },
   satin: { color: 0xb8975a, roughness: 0.42, sheen: 1, sheenRoughness: 0.25, side: THREE.DoubleSide },
   bamboo: { color: 0xf2dcb8, map_: "bamboo", normal_: "bamboo", tiles: 1, bump: 0.6, roughness: 0.5, clearcoat: 0.15, clearcoatRoughness: 0.4 },
+  cork: { map_: "cork", normal_: "cork", tiles: 1.6, bump: 0.9, roughness: 0.92 },
+  kraft: { color: 0xc6a27a, roughness: 0.86, map_: "kraft", normal_: "paper", tiles: 1.6, bump: 0.3, side: THREE.DoubleSide },
+  soap: { map_: "soap", normal_: "soap", tiles: 0.8, bump: 0.8, roughness: 0.46, sheen: 0.4, sheenRoughness: 0.5, sheenColor: 0xfff4e0 },
+  bark: { map_: "bark", normal_: "bark", tiles: 1.8, bump: 1.4, roughness: 1, side: THREE.DoubleSide },
+  endgrain: { map_: "endgrain", normal_: "endgrain", tiles: 1, bump: 0.5, roughness: 0.62 },
+  herb: { color: 0x7d8458, roughness: 0.95, side: THREE.DoubleSide },
+  petal: { color: 0xd9a08c, roughness: 0.9, side: THREE.DoubleSide },
   reed: { color: 0xd9bd8c, roughness: 0.85 },
   twine: { color: 0xc2a578, roughness: 0.95, normal_: "twill", tiles: 10, bump: 1.4 },
   wax: { color: 0xf6ecd8, roughness: 0.42, sheen: 0.5, sheenRoughness: 0.5, sheenColor: 0xfff4e0 },
@@ -79,6 +91,7 @@ const LOOKS: Record<string, Look> = {
   ivory: { color: 0xf3ead8, roughness: 0.4 },
   // Alpha blending, not transmission: the page behind the canvas has to show through.
   clear: { color: 0xeef5f4, roughness: 0.03, transparent: true, opacity: 0.3, clearcoat: 1, clearcoatRoughness: 0.02, depthWrite: false },
+  crystal: { color: 0xe3eeef, roughness: 0.02, transparent: true, opacity: 0.5, clearcoat: 1, clearcoatRoughness: 0.01, envMapIntensity: 1.3, depthWrite: false, side: THREE.DoubleSide },
   clear_edge: { color: 0xd5e6e3, roughness: 0.06, transparent: true, opacity: 0.72, clearcoat: 1, depthWrite: false, side: THREE.DoubleSide },
   frost: { color: 0xf0f4f4, roughness: 0.35, transparent: true, opacity: 0.55, clearcoat: 0.5, depthWrite: false, side: THREE.DoubleSide },
 };
@@ -93,6 +106,13 @@ const LASER: Record<string, { color: number; metalness: number; roughness: numbe
   stand: { color: 0x4a2410, metalness: 0, roughness: 0.95 },
   bottle: { color: 0xd3d4d6, metalness: 1, roughness: 0.34 },
   keychain: { color: 0xf6f8f8, metalness: 0, roughness: 0.9 },
+  crystal: { color: 0xffffff, metalness: 0, roughness: 0.95 },
+  usb: { color: 0x1f0f07, metalness: 0, roughness: 0.95 },
+  woodtag: { color: 0x4a2410, metalness: 0, roughness: 0.95 },
+  stamp: { color: 0x4a2410, metalness: 0, roughness: 0.95 },
+  slice: { color: 0x4a2410, metalness: 0, roughness: 0.95 },
+  pin: { color: 0x4a2410, metalness: 0, roughness: 0.95 },
+  pen: { color: 0xd3d4d6, metalness: 1, roughness: 0.34 },
 };
 
 type Pose = { yaw: number; pitch: number; hover?: number; fit?: number };
@@ -123,6 +143,25 @@ const POSES: Record<string, Pose> = {
   mirror: { yaw: -0.3, pitch: 0.14 },
   stand: { yaw: -0.55, pitch: 0.24 },
   vanity: { yaw: -0.45, pitch: 0.24 },
+  pen: { yaw: -0.4, pitch: 0.55 },
+  usb: { yaw: -0.45, pitch: 0.4 },
+  strap: { yaw: -0.35, pitch: 0.42 },
+  woodtag: { yaw: -0.42, pitch: 0.12, hover: 1.2 },
+  greeting: { yaw: -0.38, pitch: 0.2 },
+  jar: { yaw: -0.3, pitch: 0.2 },
+  cup: { yaw: -0.35, pitch: 0.24 },
+  coffeebag: { yaw: -0.42, pitch: 0.12 },
+  soap: { yaw: -0.5, pitch: 0.3 },
+  stamp: { yaw: -0.62, pitch: 0.3 },
+  slice: { yaw: -0.45, pitch: 0.2 },
+  mailer: { yaw: -0.55, pitch: 0.28 },
+  crystal: { yaw: -0.5, pitch: 0.3 },
+  deskpad: { yaw: -0.35, pitch: 0.24 },
+  idholder: { yaw: -0.38, pitch: 0.08, hover: 1.5 },
+  napkin: { yaw: -0.48, pitch: 0.22 },
+  polo: { yaw: -0.32, pitch: 0.12 },
+  pin: { yaw: -0.4, pitch: 0.2 },
+  hangtag: { yaw: -0.4, pitch: 0.12 },
 };
 
 const FOV = 24;
@@ -295,7 +334,7 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
     const m = new THREE.MeshPhysicalMaterial({ ...rest, vertexColors: true });
     m.name = name;
     // Fabric albedo is a light grey weave: linear data keeps the tint accurate.
-    if (map_) m.map = texture(map_, ["walnut", "maple", "recycled"].includes(map_), tiles);
+    if (map_) m.map = texture(map_, ["walnut", "maple", "recycled", "cork", "soap", "bark", "endgrain"].includes(map_), tiles);
     if (normal_) {
       m.normalMap = texture(`${normal_}_n`, false, tiles);
       m.normalScale.setScalar(bump);
@@ -554,7 +593,7 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
         }
         if (!looks.has(name)) looks.set(name, build(name));
         o.material = looks.get(name)!;
-        o.castShadow = !/clear|frost/.test(name);
+        o.castShadow = !/clear|frost|crystal/.test(name);
         o.receiveShadow = true;
       });
       if (!print) throw new Error(`Model ${id} has no print area`);

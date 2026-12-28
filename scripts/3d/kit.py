@@ -357,13 +357,14 @@ def flat_print(outline, y, w, h, cx=0, cz=0):
     return ob
 
 
-def wrap_print(R, zc, w, h, n=64, off=0.02):
-    """Print area wrapped round a vertical cylinder, centred on the front."""
+def wrap_print(R, zc, w, h, n=64, off=0.02, slope=0.0):
+    """Print area wrapped round a vertical cylinder, or a cone that widens by slope, centred on the front."""
     verts, uv = [], []
     for j in range(5):
         for i in range(n + 1):
             a = -math.pi / 2 + (i / n - 0.5) * w / R
-            verts.append(((R + off) * math.cos(a), (R + off) * math.sin(a), zc + (j / 4 - 0.5) * h))
+            r, z = R + off + slope * (j / 4 - 0.5) * h, (j / 4 - 0.5) * h
+            verts.append((r * math.cos(a), r * math.sin(a), zc + z))
             uv.append((i / n, j / 4))
     k = n + 1
     ob = mesh("print", verts, [(j * k + i, j * k + i + 1, (j + 1) * k + i + 1, (j + 1) * k + i) for j in range(4) for i in range(n)], "print", uv, 180)
@@ -485,7 +486,7 @@ def ao(obs, reach):
         me = ob.data
         n = len(me.vertices)
         val = np.ones(n)
-        if not ob.get("flat") and ob.name != "print" and me.materials[0].name not in ("thread_tone", "thread_dark", "clear", "clear_edge", "frost"):
+        if not ob.get("flat") and ob.name != "print" and me.materials[0].name not in ("thread_tone", "thread_dark", "clear", "clear_edge", "crystal", "frost"):
             for v in me.vertices:
                 nn = v.normal
                 t = nn.orthogonal().normalized()

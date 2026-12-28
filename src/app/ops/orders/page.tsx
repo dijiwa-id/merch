@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { ADMIN_NAV, Badge, Shell } from "@/components/ui";
 import { query } from "@/lib/db";
 import { adminPage } from "@/lib/session";

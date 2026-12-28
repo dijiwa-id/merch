@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { TECHNIQUE_LABEL, type PublicSku, type Segment } from "@/lib/types";
 
 export const ProductGrid = ({ skus, segment }: { skus: PublicSku[]; segment?: Segment }) => (

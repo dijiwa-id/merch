@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { Empty, Shell } from "@/components/ui";
 import { query } from "@/lib/db";
 import type { CreditPayment, Payment } from "@/lib/payments";

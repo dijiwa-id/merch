@@ -3,6 +3,7 @@ import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { PACKS, type Pack } from "./credits.ts";
 import { query, tx } from "./db.ts";
 import { HttpError, uuid } from "./http.ts";
+import { notify } from "./notify.ts";
 import { move } from "./orders.ts";
 import type { Profile, Status } from "./types.ts";
 
@@ -24,6 +25,7 @@ const FLOW = { DP: ["PROOF_LOCKED", "DP_PAID"], FINAL: ["QC_APPROVED", "FINAL_PA
 export async function startPayment(orderId: string, origin: string) {
   serverKey();
   const [o] = await query<{ status: Status; total_price: number; order_number: string; contact_name: string; contact_phone: string; contact_email: string | null }>("SELECT status,total_price,order_number,contact_name,contact_phone,contact_email FROM orders WHERE id=$1", [uuid(orderId)]);
+  if (o && (await syncPayments({ orderId }))) return `/orders/${orderId}`;
   const kind = o?.status === "PROOF_LOCKED" ? "DP" : o?.status === "QC_APPROVED" ? "FINAL" : null;
   if (!o || !kind) throw new HttpError(409, "Belum ada tagihan yang bisa dibayar untuk pesanan ini.");
   const dp = Math.ceil(o.total_price / 2);
@@ -33,7 +35,7 @@ export async function startPayment(orderId: string, origin: string) {
   const [{ n }] = (await query<{ n: number }>("SELECT COUNT(*)::int AS n FROM payments WHERE order_id=$1 AND kind=$2 AND status='EXPIRED'", [orderId, kind])) as [{ n: number }];
   await query("INSERT INTO payments (id,order_id,kind,gateway_id,amount) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING",
     [randomUUID(), orderId, kind, `${o.order_number}-${kind}${n ? `-${n + 1}` : ""}`, kind === "DP" ? dp : o.total_price - dp]);
-  const [p] = (await query<Payment>("SELECT * FROM payments WHERE order_id=$1 AND kind=$2 AND status<>'EXPIRED'", [orderId, kind])) as [Payment];
+  const [p] = (await query<Payment>("SELECT * FROM payments WHERE order_id=$1 AND kind=$2 AND status IN ('PENDING','PAID')", [orderId, kind])) as [Payment];
   if (p.redirect_url) return p.redirect_url;
 
   return checkout(p, { customer_details: { first_name: o.contact_name, phone: o.contact_phone, email: o.contact_email ?? undefined }, callbacks: { finish: `${origin}/orders/${orderId}` } });
@@ -46,17 +48,41 @@ export async function buyCredits({ id: userId, profile: c }: { id: string; profi
   return checkout(p, { customer_details: c ? { first_name: c.name, phone: c.phone, email: c.email } : undefined, callbacks: { finish: `${origin}/studio/canvas` } });
 }
 
+const midtrans = (host: "app" | "api", path: string, init: RequestInit) =>
+  fetch(`https://${host}.${process.env.MIDTRANS_PRODUCTION === "1" ? "" : "sandbox."}midtrans.com/${path}`, {
+    ...init, headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: "Basic " + Buffer.from(serverKey() + ":").toString("base64") },
+  });
+
+/** Menanyakan tagihan yang masih terbuka ke Midtrans, untuk notifikasi yang terlambat atau hilang. `true` bila ada pesanan yang baru lunas. */
+export async function syncPayments(where: { orderId: string } | { userId: string }) {
+  if (!process.env.MIDTRANS_SERVER_KEY) return false;
+  const [column, id] = "orderId" in where ? ["order_id", where.orderId] : ["user_id", where.userId];
+  const open = await query<Base>(`SELECT * FROM payments WHERE ${column}=$1 AND status='PENDING' AND redirect_url IS NOT NULL AND created_at > NOW() - INTERVAL '2 days' ORDER BY created_at DESC LIMIT 3`, [id]);
+  const moved = await Promise.all(open.map(async (p) => {
+    try {
+      const res = await midtrans("api", `v2/${encodeURIComponent(p.gateway_id)}/status`, { signal: AbortSignal.timeout(4_000), cache: "no-store" });
+      const n = (await res.json()) as Record<string, unknown>;
+      // 404: pelanggan belum memilih metode bayar.
+      if (n.order_id !== p.gateway_id) return false;
+      const change = await applyNotification(n);
+      if (change) notify(change.orderId, change.status);
+      return !!change;
+    } catch (e) { console.error("Cek status Midtrans gagal", p.gateway_id, e); return false; }
+  }));
+  return moved.includes(true);
+}
+
 /** Membuat tautan Snap (atau halaman simulasi) untuk satu tagihan. */
 async function checkout(p: Base, extra: object) {
   let url = `/pay/${p.id}`;
   if (!simulated()) {
-    const res = await fetch(`https://app.${process.env.MIDTRANS_PRODUCTION === "1" ? "" : "sandbox."}midtrans.com/snap/v1/transactions`, {
+    const res = await midtrans("app", "snap/v1/transactions", {
       method: "POST",
       signal: AbortSignal.timeout(15_000),
-      headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: "Basic " + Buffer.from(serverKey() + ":").toString("base64") },
       body: JSON.stringify({
         transaction_details: { order_id: p.gateway_id, gross_amount: p.amount },
-        expiry: { unit: "hours", duration: 22 },
+        // Tanpa start_time, hitungan baru mulai saat pelanggan memilih metode, sehingga tagihan lama masih bisa dibayar setelah tagihan baru dibuat.
+        expiry: { start_time: new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 19).replace("T", " ") + " +0700", unit: "hours", duration: 22 },
         ...extra,
       }),
     });
@@ -83,21 +109,32 @@ export async function applyNotification(n: Record<string, unknown>) {
   const state = s("transaction_status");
   const paid = state === "settlement" || (state === "capture" && s("fraud_status") === "accept");
   return tx(async (t) => {
+    // Pesanan dikunci lebih dulu supaya dua tagihan pesanan yang sama tidak saling menunggu.
+    await t.query("SELECT 1 FROM orders WHERE id=(SELECT order_id FROM payments WHERE gateway_id=$1) FOR UPDATE", [s("order_id")]);
     const [p] = await t.query<Payment | CreditPayment>("SELECT * FROM payments WHERE gateway_id=$1 FOR UPDATE", [s("order_id")]);
     if (!p) throw new HttpError(404, "Tagihan tidak ditemukan.");
-    if (p.status === "PAID") return null;
+    if (["PAID", "EXTRA", "REFUNDED"].includes(p.status)) return null;
     if (!paid) {
-      if (["expire", "cancel", "deny", "failure"].includes(state)) await t.query("UPDATE payments SET status='EXPIRED' WHERE id=$1", [p.id]);
+      // "deny" tidak menutup tagihan: di Snap pelanggan boleh mencoba lagi dengan tagihan yang sama.
+      if (["expire", "cancel", "failure"].includes(state)) await t.query("UPDATE payments SET status='EXPIRED' WHERE id=$1", [p.id]);
       return null;
     }
     if (Number(s("gross_amount")) !== p.amount) throw new HttpError(409, "Nominal tidak cocok.");
-    await t.query("UPDATE payments SET status='PAID', paid_at=NOW() WHERE id=$1", [p.id]);
+    const settle = (status: "PAID" | "EXTRA") => t.query("UPDATE payments SET status=$2, paid_at=NOW() WHERE id=$1", [p.id, status]);
     if (p.kind === "CREDIT") {
+      await settle("PAID");
       await t.query("UPDATE users SET credits=credits+$2 WHERE id=$1", [p.user_id, p.credits]);
       return null;
     }
     const [from, to] = FLOW[p.kind];
-    if (!(await move(t, p.order_id, from, to))) throw new HttpError(409, "Status pesanan tidak sesuai dengan tagihan.");
+    if (!(await move(t, p.order_id, from, to))) {
+      // Uangnya sudah diterima lewat tagihan lain: catat supaya tim mengembalikannya, jangan ditolak diam-diam.
+      await settle("EXTRA");
+      return null;
+    }
+    // Tagihan lama yang baru dibayar menggantikan tagihan penggantinya.
+    await t.query("UPDATE payments SET status='EXPIRED' WHERE order_id=$1 AND kind=$2 AND status='PENDING' AND id<>$3", [p.order_id, p.kind, p.id]);
+    await settle("PAID");
     return { orderId: p.order_id, status: to };
   });
 }

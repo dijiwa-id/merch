@@ -22,6 +22,8 @@ export const body = async (req: Request): Promise<Record<string, any>> => {
   const v = await req.json().catch(() => null);
   return v && typeof v === "object" && !Array.isArray(v) ? v : bad("Isi permintaan tidak valid.");
 };
+/** Alamat situs untuk tautan keluar. Di belakang proxy, `req.url` berisi localhost, dan header Host bisa dipalsukan. */
+export const origin = (req: Request) => (process.env.SITE_URL ? new URL(process.env.SITE_URL).origin : new URL(req.url).origin);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
 export const uuid = (v: unknown) => (isUuid(v) ? v : bad("ID tidak valid."));

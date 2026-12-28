@@ -1,5 +1,6 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/Link";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { api, message } from "@/lib/api";
 import { printFile } from "@/lib/artwork";
@@ -12,6 +13,7 @@ import { Notice } from "./ui";
 
 export function ProofForm({ view, contact }: { view: OrderView; contact: Profile | null }) {
   const { order, checks } = view;
+  const router = useRouter();
   const handles = useRef<Record<string, ViewerHandle | null>>({});
   const [ready, setReady] = useState<Record<string, boolean>>({});
   const [progress, setProgress] = useState("");
@@ -35,7 +37,7 @@ export function ProofForm({ view, contact }: { view: OrderView; contact: Profile
       }
       setProgress("Mengunci proof…");
       await api(`orders/${order.id}/lock-proof`, "POST", f);
-      location.assign(`/orders/${order.id}`);
+      router.push(`/orders/${order.id}`);
     } catch (err) { setError(message(err)); setProgress(""); }
   };
 

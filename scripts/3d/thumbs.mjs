@@ -36,6 +36,25 @@ const SHOTS = {
   mirror: ["#EFECE6", "LASER_ENGRAVE", 44, 44],
   stand: ["#EFECE6", "LASER_ENGRAVE", 56, 56],
   vanity: ["#223042", "EMBROIDERY", 120, 60],
+  pen: ["#C9A892", "UV_PRINT", 52, 13],
+  usb: ["#EFECE6", "LASER_ENGRAVE", 46, 15],
+  strap: ["#B98A66", "UV_PRINT", 56, 16],
+  woodtag: ["#EFECE6", "LASER_ENGRAVE", 36, 36],
+  greeting: ["#F3ECDF", "UV_PRINT", 130, 90],
+  jar: ["#EFECE6", "UV_PRINT", 46, 36],
+  cup: ["#EDE4D6", "UV_PRINT", 54, 38],
+  coffeebag: ["#D3B48E", "UV_PRINT", 85, 95],
+  soap: ["#EFE6D6", "UV_PRINT", 46, 46],
+  stamp: ["#EFECE6", "LASER_ENGRAVE", 44, 44],
+  slice: ["#EFECE6", "LASER_ENGRAVE", 64, 64],
+  mailer: ["#CFAF88", "UV_PRINT", 180, 120],
+  crystal: ["#EFECE6", "LASER_ENGRAVE", 40, 40],
+  deskpad: ["#9FA692", "UV_PRINT", 160, 110],
+  idholder: ["#A9B0B8", "UV_PRINT", 58, 58],
+  napkin: ["#E6D3C8", "EMBROIDERY", 100, 70],
+  polo: ["#B7C3B4", "EMBROIDERY", 80, 60],
+  pin: ["#EFECE6", "LASER_ENGRAVE", 36, 36],
+  hangtag: ["#D3B48E", "UV_PRINT", 44, 60],
 };
 const opt = { out: `${ROOT}public/thumbs`, view: "hero", size: "800", yaw: "0" };
 const keys = [];
@@ -97,7 +116,7 @@ await Promise.all(Array.from({ length: 4 }, async () => {
         [c.width, c.height] = [w * s, h * s];
         const g = c.getContext("2d");
         g.scale(s, s);
-        const light = parseInt(base.slice(1, 3), 16) > 150 || ["keychain", "coaster", "clicker", "sajadah"].includes(key);
+        const light = parseInt(base.slice(1, 3), 16) > 150 || ["keychain", "coaster", "clicker", "sajadah", "strap", "deskpad"].includes(key);
         g.fillStyle = light ? "#2B2A27" : "#E4C98A";
         const wide = w / h > 1.5;
         const m = Math.min(h, fit, wide ? w * 0.52 : w);

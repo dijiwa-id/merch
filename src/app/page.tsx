@@ -1,10 +1,13 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { HeroStage } from "@/components/HeroStage";
 import { Offerings } from "@/components/Offerings";
 import { SiteFooter, SiteHeader } from "@/components/Site";
+import { Testimonials } from "@/components/Testimonials";
 import { addDays, today } from "@/lib/pricing";
+import { published } from "@/lib/testimonials";
 
-export default function Home() {
+export default async function Home() {
+  const stories = await published();
   return (
     <div className="bg-white">
       <div className="p-2.5"><HeroStage targetDate={addDays(today(), 45)}><SiteHeader light /></HeroStage></div>
@@ -42,6 +45,8 @@ export default function Home() {
           <Link href="/onboarding" className="btn self-start !bg-white !px-7 !text-ink hover:!bg-sand-200">Mulai pesan</Link>
         </section>
       </div>
+
+      <Testimonials rows={stories} />
       <SiteFooter />
     </div>
   );

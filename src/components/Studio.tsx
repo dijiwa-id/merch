@@ -1,15 +1,15 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { useRouter } from "next/navigation";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { api, message } from "@/lib/api";
 import { LIBRARY, MOOD_INFO, PRODUCT_COLORS, proposals, type Proposal } from "@/lib/concepts";
 import type { OrderView } from "@/lib/orders";
 import { PASS_SCORE, preflight } from "@/lib/preflight";
-import { MOODS, TECHNIQUE_LABEL, rupiah, tanggal, type Design, type PublicSku } from "@/lib/types";
+import { MOODS, PATTERNS, TECHNIQUE_LABEL, rupiah, tanggal, type Design, type PublicSku } from "@/lib/types";
 import type { AiImage, ImageModel } from "@/lib/credits";
 import { AiImagePanel } from "./AiImage";
-import { ArtPreview } from "./ArtPreview";
+import { ArtPreview, PatternSwatch } from "./ArtPreview";
 import { Viewer3D } from "./Viewer3D";
 import { Notice } from "./ui";
 
@@ -19,7 +19,7 @@ type ItemPatch = { sku?: string; technique?: string; size?: string; design?: Des
 type Pending = { qty?: number; budget?: number; targetDate?: string; packaging?: string; items: Record<string, ItemPatch> };
 
 const VIEWS = { hero: "Tiga perempat", front: "Depan", close: "Detail" } as const;
-const PATTERN = { none: "Polos", deco: "Art deco", facet: "Faset", botanical: "Daun", kawung: "Kawung", floral: "Bunga", arabesque: "Arabesque", celestial: "Bintang", sunburst: "Sinar", mendung: "Megamendung", terrazzo: "Terrazzo" };
+const PATTERN = { none: "Polos", deco: "Art deco", facet: "Faset", botanical: "Daun", kawung: "Kawung", floral: "Bunga", arabesque: "Arabesque", celestial: "Bintang", sunburst: "Sinar", mendung: "Megamendung", terrazzo: "Terrazzo", parang: "Parang", truntum: "Truntum", songket: "Songket", rattan: "Anyam rotan", guilloche: "Guilloche", wave: "Gelombang", quatrefoil: "Kisi kelopak", hexagon: "Segi enam", herringbone: "Tulang ikan", palm: "Palem" };
 const LAYOUT = { center: "Tengah", band: "Pita bawah", frame: "Bingkai", plaque: "Panel", arch: "Lengkung", medallion: "Medali" };
 const FONT = { serif: "Klasik", sans: "Modern", mono: "Teknis", script: "Tulisan tangan", roman: "Romawi" };
 
@@ -177,6 +177,7 @@ export function Studio({ initial, skus, packagings, kits, ai, credits, aiImage }
               ))}
             </div>
           )}
+          {items.map((i) => i.id !== current && <link key={i.id} rel="prefetch" href={`/models/${i.sku.code}.glb`} />)}
           <div className="relative bg-linear-to-b from-sand-100 to-sand-200">
             <Viewer3D sku={sku} design={d} technique={technique} view={camera} spin={spin} className="h-[42dvh] min-h-72 xl:h-[54dvh]" />
             <div className="flex justify-center pb-3">
@@ -237,9 +238,21 @@ export function Studio({ initial, skus, packagings, kits, ai, credits, aiImage }
 
           {aiImage && <AiImagePanel {...aiImage} orderId={initial.order.id} itemId={current} credits={credits} flush={flush} applied={d.logo?.id} onApply={(logo) => edit({ logo, monogram: false })} />}
 
-          <Fold title="Gaya dan warna cetak">
+          <section className="space-y-3 py-5">
+            <h2 className="label" id="motif">Motif grafis</h2>
+            <div className="grid max-h-80 grid-cols-3 gap-2 overflow-y-auto p-0.5" role="group" aria-labelledby="motif">
+              {PATTERNS.map((p) => (
+                <button key={p} className="pick overflow-hidden !p-1.5" aria-pressed={d.pattern === p} onClick={() => edit({ pattern: p })}>
+                  <PatternSwatch pattern={p} accent={d.accent} base={sku.surface ?? d.productColor} />
+                  <span className="mt-1.5 block text-center text-xs font-semibold">{PATTERN[p]}</span>
+                </button>
+              ))}
+            </div>
+            {d.layout === "center" && d.pattern !== "none" && <p className="text-xs text-ink-muted">Di tata letak Tengah, motif tampil samar di belakang teks. <button className="font-semibold text-amber underline underline-offset-4" onClick={() => edit({ layout: "band" })}>Tampilkan jelas di pita bawah</button></p>}
+          </section>
+
+          <Fold title="Tata letak, huruf, dan warna">
             <Choice label="Tata letak" value={d.layout} options={LAYOUT} onChange={(layout) => edit({ layout })} />
-            <Choice label="Motif" value={d.pattern} options={PATTERN} onChange={(p) => edit({ pattern: p })} />
             <Choice label="Huruf" value={d.font} options={FONT} onChange={(font) => edit({ font })} />
             {technique === "LASER_ENGRAVE" || technique === "EMBOSS"
               ? <p className="text-sm text-ink-muted">{TECHNIQUE_LABEL[technique]} mengikuti warna bahan, jadi tidak memakai tinta.</p>

@@ -1102,6 +1102,773 @@
    },
    "lead_time_days": 9,
    "tintable": true
+  },
+  {
+   "code": "pen",
+   "name": "Pulpen Logam",
+   "category": "stationery",
+   "description": "Badan aluminium matte, klip baja, isi ulang standar.",
+   "techniques": [
+    {
+     "code": "UV_PRINT",
+     "hpp": 2000,
+     "setup_fee": 100000
+    },
+    {
+     "code": "LASER_ENGRAVE",
+     "hpp": 2000,
+     "setup_fee": 100000
+    }
+   ],
+   "sizes": [
+    {
+     "label": "14,5 cm",
+     "hpp": 0
+    }
+   ],
+   "segments": {
+    "WEDDING": 1,
+    "CORPORATE": 3,
+    "UMKM": 2
+   },
+   "surface": null,
+   "moq": 50,
+   "base_hpp": 10000,
+   "margin_pct": 40,
+   "reject_buffer_pct": 3,
+   "print_area_spec": {
+    "width_mm": 52,
+    "height_mm": 13,
+    "bleed_mm": 2,
+    "min_dpi": 300
+   },
+   "lead_time_days": 6,
+   "tintable": true
+  },
+  {
+   "code": "usb",
+   "name": "Flashdisk Kayu Walnut",
+   "category": "gadget",
+   "description": "Badan kayu walnut dengan rangka dan tutup logam sikat.",
+   "techniques": [
+    {
+     "code": "LASER_ENGRAVE",
+     "hpp": 2000,
+     "setup_fee": 100000
+    }
+   ],
+   "sizes": [
+    {
+     "label": "32 GB",
+     "hpp": 0
+    }
+   ],
+   "segments": {
+    "WEDDING": 1,
+    "CORPORATE": 3,
+    "UMKM": 1
+   },
+   "surface": "#7A5238",
+   "moq": 50,
+   "base_hpp": 50000,
+   "margin_pct": 40,
+   "reject_buffer_pct": 3,
+   "print_area_spec": {
+    "width_mm": 46,
+    "height_mm": 15,
+    "bleed_mm": 2,
+    "min_dpi": 300
+   },
+   "lead_time_days": 8,
+   "tintable": false
+  },
+  {
+   "code": "strap",
+   "name": "Gantungan Kunci Kulit",
+   "category": "accessory",
+   "description": "Tali kulit jahit tangan, keling dan kait kuningan.",
+   "techniques": [
+    {
+     "code": "EMBOSS",
+     "hpp": 2000,
+     "setup_fee": 100000
+    },
+    {
+     "code": "UV_PRINT",
+     "hpp": 2000,
+     "setup_fee": 100000
+    }
+   ],
+   "sizes": [
+    {
+     "label": "14 × 2,4 cm",
+     "hpp": 0
+    }
+   ],
+   "segments": {
+    "WEDDING": 2,
+    "CORPORATE": 3,
+    "UMKM": 2
+   },
+   "surface": null,
+   "moq": 50,
+   "base_hpp": 20000,
+   "margin_pct": 40,
+   "reject_buffer_pct": 3,
+   "print_area_spec": {
+    "width_mm": 56,
+    "height_mm": 16,
+    "bleed_mm": 2,
+    "min_dpi": 300
+   },
+   "lead_time_days": 7,
+   "tintable": true
+  },
+  {
+   "code": "woodtag",
+   "name": "Gantungan Kunci Kayu",
+   "category": "novelty",
+   "description": "Cakram kayu maple, rantai dan ring kuningan antik.",
+   "techniques": [
+    {
+     "code": "LASER_ENGRAVE",
+     "hpp": 2000,
+     "setup_fee": 100000
+    }
+   ],
+   "sizes": [
+    {
+     "label": "Ø 5,6 cm",
+     "hpp": 0
+    }
+   ],
+   "segments": {
+    "WEDDING": 3,
+    "CORPORATE": 1,
+    "UMKM": 3
+   },
+   "surface": "#D9B98A",
+   "moq": 50,
+   "base_hpp": 10000,
+   "margin_pct": 40,
+   "reject_buffer_pct": 3,
+   "print_area_spec": {
+    "width_mm": 36,
+    "height_mm": 36,
+    "bleed_mm": 2,
+    "min_dpi": 300
+   },
+   "lead_time_days": 5,
+   "tintable": false
+  },
+  {
+   "code": "greeting",
+   "name": "Kartu Ucapan & Amplop",
+   "category": "stationery",
+   "description": "Kertas bertekstur 300 g dengan amplop kraft.",
+   "techniques": [
+    {
+     "code": "UV_PRINT",
+     "hpp": 2000,
+     "setup_fee": 100000
+    }
+   ],
+   "sizes": [
+    {
+     "label": "14,8 × 10,5 cm",
+     "hpp": 0
+    }
+   ],
+   "segments": {
+    "WEDDING": 3,
+    "CORPORATE": 2,
+    "UMKM": 3
+   },
+   "surface": null,
+   "moq": 50,
+   "base_hpp": 10000,
+   "margin_pct": 40,
+   "reject_buffer_pct": 3,
+   "print_area_spec": {
+    "width_mm": 130,
+    "height_mm": 90,
+    "bleed_mm": 2,
+    "min_dpi": 300
+   },
+   "lead_time_days": 4,
+   "tintable": true
+  },
+  {
+   "code": "jar",
+   "name": "Toples Kaca Tutup Gabus",
+   "category": "homeware",
+   "description": "Kaca bening, tutup gabus alami, dan pita rami. Isi teh atau rempah.",
+   "techniques": [
+    {
+     "code": "UV_PRINT",
+     "hpp": 2000,
+     "setup_fee": 100000
+    }
+   ],
+   "sizes": [
+    {
+     "label": "200 ml",
+     "hpp": 0
+    }
+   ],
+   "segments": {
+    "WEDDING": 3,
+    "CORPORATE": 1,
+    "UMKM": 3
+   },
+   "surface": "#F3ECDC",
+   "moq": 50,
+   "base_hpp": 20000,
+   "margin_pct": 40,
+   "reject_buffer_pct": 3,
+   "print_area_spec": {
+    "width_mm": 46,
+    "height_mm": 36,
+    "bleed_mm": 2,
+    "min_dpi": 300
+   },
+   "lead_time_days": 7,
+   "tintable": false
+  },
+  {
+   "code": "cup",
+   "name": "Gelas Kopi Serat Bambu",
+   "category": "drinkware",
+   "description": "Gelas pakai ulang berbintik halus dengan selongsong gabus.",
+   "techniques": [
+    {
+     "code": "UV_PRINT",
+     "hpp": 2000,
+     "setup_fee": 100000
+    }
+   ],
+   "sizes": [
+    {
+     "label": "400 ml",
+     "hpp": 0
+    }
+   ],
+   "segments": {
+    "WEDDING": 2,
+    "CORPORATE": 3,
+    "UMKM": 3
+   },
+   "surface": null,
+   "moq": 50,
+   "base_hpp": 30000,
+   "margin_pct": 40,
+   "reject_buffer_pct": 3,
+   "print_area_spec": {
+    "width_mm": 54,
+    "height_mm": 38,
+    "bleed_mm": 2,
+    "min_dpi": 300
+   },
+   "lead_time_days": 7,
+   "tintable": true
+  },
+  {
+   "code": "coffeebag",
+   "name": "Kemasan Kopi Kraft",
+   "category": "packaging",
+   "description": "Kantong berdiri dengan ritsleting tekan, pita rami, dan manik kayu.",
+   "techniques": [
+    {
+     "code": "UV_PRINT",
+     "hpp": 2000,
+     "setup_fee": 100000
+    }
+   ],
+   "sizes": [
+    {
+     "label": "250 g",
+     "hpp": 0
+    }
+   ],
+   "segments": {
+    "WEDDING": 2,
+    "CORPORATE": 1,
+    "UMKM": 3
+   },
+   "surface": null,
+   "moq": 50,
+   "base_hpp": 10000,
+   "margin_pct": 40,
+   "reject_buffer_pct": 3,
+   "print_area_spec": {
+    "width_mm": 85,
+    "height_mm": 95,
+    "bleed_mm": 2,
+    "min_dpi": 300
+   },
+   "lead_time_days": 5,
+   "tintable": true
+  },
+  {
+   "code": "soap",
+   "name": "Sabun Batang Alami",
+   "category": "wellness",
+   "description": "Sabun buatan tangan dengan butiran kopi, dibungkus kertas dan tali rami.",
+   "techniques": [
+    {
+     "code": "UV_PRINT",
+     "hpp": 2000,
+     "setup_fee": 100000
+    }
+   ],
+   "sizes": [
+    {
+     "label": "100 g",
+     "hpp": 0
+    }
+   ],
+   "segments": {
+    "WEDDING": 3,
+    "CORPORATE": 1,
+    "UMKM": 3
+   },
+   "surface": null,
+   "moq": 50,
+   "base_hpp": 10000,
+   "margin_pct": 40,
+   "reject_buffer_pct": 3,
+   "print_area_spec": {
+    "width_mm": 46,
+    "height_mm": 46,
+    "bleed_mm": 2,
+    "min_dpi": 300
+   },
+   "lead_time_days": 7,
+   "tintable": true
+  },
+  {
+   "code": "stamp",
+   "name": "Stempel Kayu",
+   "category": "stationery",
+   "description": "Balok maple dengan gagang bubut. Muka stempel dicerminkan saat produksi.",
+   "techniques": [
+    {
+     "code": "LASER_ENGRAVE",
+     "hpp": 2000,
+     "setup_fee": 100000
+    }
+   ],
+   "sizes": [
+    {
+     "label": "5,4 × 5,4 cm",
+     "hpp": 0
+    }
+   ],
+   "segments": {
+    "WEDDING": 1,
+    "CORPORATE": 1,
+    "UMKM": 3
+   },
+   "surface": "#E3C48C",
+   "moq": 50,
+   "base_hpp": 20000,
+   "margin_pct": 40,
+   "reject_buffer_pct": 3,
+   "print_area_spec": {
+    "width_mm": 44,
+    "height_mm": 44,
+    "bleed_mm": 2,
+    "min_dpi": 300
+   },
+   "lead_time_days": 6,
+   "tintable": false
+  },
+  {
+   "code": "slice",
+   "name": "Tatakan Irisan Kayu",
+   "category": "homeware",
+   "description": "Irisan dahan utuh dengan kulit kayu asli dan lingkar tahun.",
+   "techniques": [
+    {
+     "code": "LASER_ENGRAVE",
+     "hpp": 2000,
+     "setup_fee": 100000
+    }
+   ],
+   "sizes": [
+    {
+     "label": "Ø 10 cm",
+     "hpp": 0
+    }
+   ],
+   "segments": {
+    "WEDDING": 3,
+    "CORPORATE": 1,
+    "UMKM": 3
+   },
+   "surface": "#DDBE92",
+   "moq": 50,
+   "base_hpp": 10000,
+   "margin_pct": 40,
+   "reject_buffer_pct": 3,
+   "print_area_spec": {
+    "width_mm": 64,
+    "height_mm": 64,
+    "bleed_mm": 2,
+    "min_dpi": 300
+   },
+   "lead_time_days": 6,
+   "tintable": false
+  },
+  {
+   "code": "mailer",
+   "name": "Kotak Mailer Kraft",
+   "category": "packaging",
+   "description": "Kardus gelombang yang dikunci tanpa lem, siap kirim.",
+   "techniques": [
+    {
+     "code": "UV_PRINT",
+     "hpp": 2000,
+     "setup_fee": 100000
+    }
+   ],
+   "sizes": [
+    {
+     "label": "24 × 17 × 6 cm",
+     "hpp": 0
+    }
+   ],
+   "segments": {
+    "WEDDING": 2,
+    "CORPORATE": 2,
+    "UMKM": 3
+   },
+   "surface": null,
+   "moq": 50,
+   "base_hpp": 10000,
+   "margin_pct": 40,
+   "reject_buffer_pct": 3,
+   "print_area_spec": {
+    "width_mm": 180,
+    "height_mm": 120,
+    "bleed_mm": 2,
+    "min_dpi": 300
+   },
+   "lead_time_days": 5,
+   "tintable": true
+  },
+  {
+   "code": "crystal",
+   "name": "Pemberat Kertas Kristal",
+   "category": "figurine",
+   "description": "Kristal optik berfaset dengan grafir putih buram.",
+   "techniques": [
+    {
+     "code": "LASER_ENGRAVE",
+     "hpp": 2000,
+     "setup_fee": 100000
+    }
+   ],
+   "sizes": [
+    {
+     "label": "7 cm",
+     "hpp": 0
+    }
+   ],
+   "segments": {
+    "WEDDING": 1,
+    "CORPORATE": 3,
+    "UMKM": 0
+   },
+   "surface": "#F4F8F7",
+   "moq": 50,
+   "base_hpp": 60000,
+   "margin_pct": 40,
+   "reject_buffer_pct": 3,
+   "print_area_spec": {
+    "width_mm": 40,
+    "height_mm": 40,
+    "bleed_mm": 2,
+    "min_dpi": 300
+   },
+   "lead_time_days": 9,
+   "tintable": false
+  },
+  {
+   "code": "deskpad",
+   "name": "Alas Meja Kulit",
+   "category": "stationery",
+   "description": "Kulit sintetis berjahit tepi, bisa digulung.",
+   "techniques": [
+    {
+     "code": "EMBOSS",
+     "hpp": 2000,
+     "setup_fee": 100000
+    },
+    {
+     "code": "UV_PRINT",
+     "hpp": 2000,
+     "setup_fee": 100000
+    }
+   ],
+   "sizes": [
+    {
+     "label": "60 × 28 cm",
+     "hpp": 0
+    }
+   ],
+   "segments": {
+    "WEDDING": 0,
+    "CORPORATE": 3,
+    "UMKM": 1
+   },
+   "surface": null,
+   "moq": 50,
+   "base_hpp": 50000,
+   "margin_pct": 40,
+   "reject_buffer_pct": 3,
+   "print_area_spec": {
+    "width_mm": 160,
+    "height_mm": 110,
+    "bleed_mm": 2,
+    "min_dpi": 300
+   },
+   "lead_time_days": 8,
+   "tintable": true
+  },
+  {
+   "code": "idholder",
+   "name": "ID Card Holder Kulit",
+   "category": "event",
+   "description": "Kantong kartu kulit berjahit dengan tali pendek dan kait kuningan.",
+   "techniques": [
+    {
+     "code": "EMBOSS",
+     "hpp": 2000,
+     "setup_fee": 100000
+    },
+    {
+     "code": "UV_PRINT",
+     "hpp": 2000,
+     "setup_fee": 100000
+    }
+   ],
+   "sizes": [
+    {
+     "label": "7,8 × 11,4 cm",
+     "hpp": 0
+    }
+   ],
+   "segments": {
+    "WEDDING": 0,
+    "CORPORATE": 3,
+    "UMKM": 1
+   },
+   "surface": null,
+   "moq": 50,
+   "base_hpp": 20000,
+   "margin_pct": 40,
+   "reject_buffer_pct": 3,
+   "print_area_spec": {
+    "width_mm": 58,
+    "height_mm": 58,
+    "bleed_mm": 2,
+    "min_dpi": 300
+   },
+   "lead_time_days": 8,
+   "tintable": true
+  },
+  {
+   "code": "napkin",
+   "name": "Serbet Linen",
+   "category": "homeware",
+   "description": "Linen tenun dengan jahitan tepi, dilipat rapi.",
+   "techniques": [
+    {
+     "code": "EMBROIDERY",
+     "hpp": 2000,
+     "setup_fee": 100000
+    },
+    {
+     "code": "DTF",
+     "hpp": 2000,
+     "setup_fee": 100000
+    }
+   ],
+   "sizes": [
+    {
+     "label": "45 × 45 cm",
+     "hpp": 0
+    }
+   ],
+   "segments": {
+    "WEDDING": 3,
+    "CORPORATE": 1,
+    "UMKM": 3
+   },
+   "surface": null,
+   "moq": 50,
+   "base_hpp": 20000,
+   "margin_pct": 40,
+   "reject_buffer_pct": 3,
+   "print_area_spec": {
+    "width_mm": 100,
+    "height_mm": 70,
+    "bleed_mm": 2,
+    "min_dpi": 300
+   },
+   "lead_time_days": 8,
+   "tintable": true
+  },
+  {
+   "code": "polo",
+   "name": "Polo Shirt Pique",
+   "category": "apparel",
+   "description": "Katun pique dengan kerah rib dan dua kancing.",
+   "techniques": [
+    {
+     "code": "EMBROIDERY",
+     "hpp": 2000,
+     "setup_fee": 100000
+    },
+    {
+     "code": "DTF",
+     "hpp": 2000,
+     "setup_fee": 100000
+    }
+   ],
+   "sizes": [
+    {
+     "label": "M",
+     "hpp": 0
+    },
+    {
+     "label": "L",
+     "hpp": 0
+    },
+    {
+     "label": "XL",
+     "hpp": 0
+    }
+   ],
+   "segments": {
+    "WEDDING": 1,
+    "CORPORATE": 3,
+    "UMKM": 2
+   },
+   "surface": null,
+   "moq": 50,
+   "base_hpp": 60000,
+   "margin_pct": 40,
+   "reject_buffer_pct": 3,
+   "print_area_spec": {
+    "width_mm": 80,
+    "height_mm": 60,
+    "bleed_mm": 2,
+    "min_dpi": 300
+   },
+   "lead_time_days": 9,
+   "tintable": true
+  },
+  {
+   "code": "pin",
+   "name": "Pin Kayu Bambu",
+   "category": "novelty",
+   "description": "Pin segi enam dari bambu dengan pengunci kuningan.",
+   "techniques": [
+    {
+     "code": "LASER_ENGRAVE",
+     "hpp": 2000,
+     "setup_fee": 100000
+    }
+   ],
+   "sizes": [
+    {
+     "label": "6,4 cm",
+     "hpp": 0
+    }
+   ],
+   "segments": {
+    "WEDDING": 2,
+    "CORPORATE": 2,
+    "UMKM": 3
+   },
+   "surface": "#E3C48C",
+   "moq": 50,
+   "base_hpp": 10000,
+   "margin_pct": 40,
+   "reject_buffer_pct": 3,
+   "print_area_spec": {
+    "width_mm": 36,
+    "height_mm": 36,
+    "bleed_mm": 2,
+    "min_dpi": 300
+   },
+   "lead_time_days": 5,
+   "tintable": false
+  },
+  {
+   "code": "hangtag",
+   "name": "Hang Tag Kraft",
+   "category": "packaging",
+   "description": "Kertas kraft tebal, mata ayam kuningan, dan tali rami.",
+   "techniques": [
+    {
+     "code": "UV_PRINT",
+     "hpp": 2000,
+     "setup_fee": 100000
+    }
+   ],
+   "sizes": [
+    {
+     "label": "5,4 × 9,2 cm",
+     "hpp": 0
+    }
+   ],
+   "segments": {
+    "WEDDING": 2,
+    "CORPORATE": 1,
+    "UMKM": 3
+   },
+   "surface": null,
+   "moq": 50,
+   "base_hpp": 10000,
+   "margin_pct": 40,
+   "reject_buffer_pct": 3,
+   "print_area_spec": {
+    "width_mm": 44,
+    "height_mm": 60,
+    "bleed_mm": 2,
+    "min_dpi": 300
+   },
+   "lead_time_days": 4,
+   "tintable": true
+  }
+ ],
+ "testimonials": [
+  {
+   "id": "0a1f6c1e-7d52-4a7b-9a51-3c5e8d2b7001",
+   "sku_code": "coaster",
+   "name": "Rania & Dimas",
+   "role": "Pernikahan, Bandung",
+   "quote": "Nama kami tergrafir rapi di setiap tatakan. Sebulan setelah acara, tamu masih mengirim foto tatakannya dipakai di rumah.",
+   "rating": 5
+  },
+  {
+   "id": "0a1f6c1e-7d52-4a7b-9a51-3c5e8d2b7002",
+   "sku_code": "tumbler",
+   "name": "Sinta Maharani",
+   "role": "HR, perusahaan teknologi",
+   "quote": "Budget kami terkunci sejak awal dan tidak ada biaya kejutan. Proof 3D-nya memudahkan persetujuan direksi dalam satu hari.",
+   "rating": 5
+  },
+  {
+   "id": "0a1f6c1e-7d52-4a7b-9a51-3c5e8d2b7003",
+   "sku_code": "coffeebag",
+   "name": "Bagas Prakoso",
+   "role": "Pemilik kedai kopi, Yogyakarta",
+   "quote": "Kemasan kopi kami akhirnya terlihat seperti merek sungguhan. Pesan ulang cukup satu klik dan warnanya tetap sama.",
+   "rating": 4
   }
  ]
 }

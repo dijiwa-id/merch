@@ -36,7 +36,7 @@ export const isEditable = (s: Status) => s === "DRAFT" || s === "DESIGNING";
 
 export const MOODS = ["luxury", "corporate", "botanical", "nusantara", "romantic", "arabesque", "celestial", "retro"] as const;
 export type Mood = (typeof MOODS)[number];
-export const PATTERNS = ["none", "deco", "facet", "botanical", "kawung", "floral", "arabesque", "celestial", "sunburst", "mendung", "terrazzo"] as const;
+export const PATTERNS = ["none", "deco", "facet", "botanical", "kawung", "floral", "arabesque", "celestial", "sunburst", "mendung", "terrazzo", "parang", "truntum", "songket", "rattan", "guilloche", "wave", "quatrefoil", "hexagon", "herringbone", "palm"] as const;
 export const LAYOUTS = ["center", "band", "frame", "plaque", "arch", "medallion"] as const;
 export const FONTS = ["serif", "sans", "mono", "script", "roman"] as const;
 

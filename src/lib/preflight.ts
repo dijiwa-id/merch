@@ -125,7 +125,7 @@ export function preflight(d: Design, area: PrintArea, technique: Technique, surf
     else if (l.qr.w / (modules + 8) < 0.4) hit(25, "error", "Kode QR terlalu rapat untuk dipindai. Pakai tautan lebih pendek.");
     if (technique === "EMBOSS" || technique === "EMBROIDERY") hit(25, "error", "Kode QR tidak terbaca dengan teknik ini. Pilih teknik cetak lain.");
   }
-  if (technique === "EMBROIDERY" && ["botanical", "kawung", "floral", "arabesque", "celestial", "mendung"].includes(d.pattern)) hit(12, "warn", "Motif halus disederhanakan saat dibordir.");
+  if (technique === "EMBROIDERY" && ["botanical", "kawung", "floral", "arabesque", "celestial", "mendung", "truntum", "songket", "guilloche", "wave", "quatrefoil", "palm"].includes(d.pattern)) hit(12, "warn", "Motif halus disederhanakan saat dibordir.");
   if (technique === "EMBROIDERY" && d.logo?.ai) hit(5, "warn", "Detail gambar AI disederhanakan saat dibordir.");
   return { score: Math.max(0, score), flags };
 }

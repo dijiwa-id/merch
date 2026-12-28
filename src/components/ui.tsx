@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { STATUS_LABEL, type Status } from "@/lib/types";
 import { Nav } from "./Nav";
 
@@ -24,7 +24,7 @@ export const CUSTOMER_NAV = [
 const OPS_NAV = [{ href: "/ops/queue", label: "Antrean mesin" }, { href: "/ops/preflight", label: "Preflight" }, { href: "/ops/qc-dispatch", label: "QC & pengiriman" }];
 export const ADMIN_NAV = [
   { href: "/ops/overview", label: "Ringkasan" }, { href: "/ops/orders", label: "Semua pesanan" }, ...OPS_NAV,
-  { href: "/ops/customers", label: "Pelanggan" }, { href: "/ops/bom-pricing", label: "HPP & margin" }, { href: "/ops/settings", label: "Pengaturan" },
+  { href: "/ops/customers", label: "Pelanggan" }, { href: "/ops/testimonials", label: "Testimoni" }, { href: "/ops/bom-pricing", label: "HPP & margin" }, { href: "/ops/settings", label: "Pengaturan" },
 ];
 export const opsNav = (role: "admin" | "ops") => (role === "admin" ? ADMIN_NAV : OPS_NAV);
 

@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { useRef, useState } from "react";
 import { LIBRARY } from "@/lib/concepts";
 import { adapt } from "@/lib/preflight";

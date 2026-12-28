@@ -1,4 +1,5 @@
 import QRCode from "qrcode";
+import { FINE, mix, type Ctx } from "./patterns.ts";
 import { layout, type Box } from "./preflight.ts";
 import { FONTS, type Design, type PrintArea, type Technique } from "./types.ts";
 
@@ -29,10 +30,6 @@ const random = (seed: number) => () => {
   t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
-const mix = (a: string, b: string, k: number) =>
-  "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("");
-
-type Ctx = CanvasRenderingContext2D;
 
 export function pattern(c: Ctx, d: Pick<Design, "pattern" | "ink" | "layout">, r: Box, unit: number, accent: string, mono: boolean) {
   const rnd = random(7);
@@ -172,7 +169,7 @@ export function pattern(c: Ctx, d: Pick<Design, "pattern" | "ink" | "layout">, r
       if (!mono) c.fillStyle = shades[Math.floor(rnd() * shades.length)]!;
       c.beginPath(); for (let i = 0; i < n; i++) { const a = turn + (i * Math.PI * 2) / n, q = R * (0.6 + rnd() * 0.5); c.lineTo(px + Math.cos(a) * q, py + Math.sin(a) * q); } c.closePath(); c.fill();
     }
-  }
+  } else if (d.pattern !== "none") FINE[d.pattern]({ c, r, unit, accent, ink: d.ink, mono });
   c.restore();
 }
 

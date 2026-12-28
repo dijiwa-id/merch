@@ -1,12 +1,13 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound } from "next/navigation";
-import { CopyLink, GoButton, PrintButton } from "@/components/actions";
+import { CopyLink, GoButton, PrintButton, TestimonialForm } from "@/components/actions";
 import { Badge, Notice, Shell, Wordmark } from "@/components/ui";
 import { query } from "@/lib/db";
 import { isUuid } from "@/lib/http";
 import { eventsOf, getOrder, proofsOf } from "@/lib/orders";
-import type { Payment } from "@/lib/payments";
+import { syncPayments, type Payment } from "@/lib/payments";
 import { getUser } from "@/lib/session";
+import { testimonialOf } from "@/lib/testimonials";
 import { STATUSES, STATUS_LABEL, TECHNIQUE_LABEL, isEditable, rupiah, tanggal } from "@/lib/types";
 
 export const metadata = { title: "Detail pesanan", robots: { index: false } };
@@ -15,10 +16,12 @@ const PUBLIC_STEPS = STATUSES.slice(2);
 export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
+  await syncPayments({ orderId: id });
   const o = await getOrder(id).catch(() => notFound());
   const [user, events, proofs, payments] = await Promise.all([getUser(), eventsOf(id), proofsOf(id), query<Payment>("SELECT * FROM payments WHERE order_id=$1 AND status='PAID' ORDER BY paid_at", [id])]);
   const owner = user?.id === o.user_id;
   if (isEditable(o.status) && !owner) notFound();
+  const story = owner && o.status === "DONE" ? await testimonialOf(id) : undefined;
   const at = STATUSES.indexOf(o.status);
   const dp = Math.ceil(o.total_price / 2);
   const due = o.status === "PROOF_LOCKED" ? { label: "Bayar DP 50%", amount: dp, note: "Slot mesin baru terkunci setelah DP diterima." } : o.status === "QC_APPROVED" ? { label: "Bayar pelunasan", amount: o.total_price - dp, note: "Barang sudah lolos QC dan dikirim setelah pelunasan." } : null;
@@ -49,10 +52,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
         <div className="space-y-5 print:hidden">
           <div className="card space-y-4 p-5">
-            {due ? <><p className="text-sm text-ink-muted">{due.label}</p><p className="font-serif text-4xl font-semibold">{rupiah(due.amount)}</p><p className="text-sm text-ink-muted">{due.note}</p><GoButton path={`orders/${o.id}/pay`}>{due.label}</GoButton></> : <><p className="text-sm text-ink-muted">Total pesanan</p><p className="font-serif text-4xl font-semibold">{rupiah(o.total_price)}</p></>}
+            {due ? <><p className="text-sm text-ink-muted">{due.label}</p><p className="font-serif text-4xl font-semibold">{rupiah(due.amount)}</p><p className="text-sm text-ink-muted">{due.note}</p><GoButton path={`orders/${o.id}/pay`}>{due.label}</GoButton><p className="text-xs text-ink-soft">QRIS, transfer bank, e-wallet, atau kartu. Sudah membayar? Muat ulang halaman ini untuk melihat status terbaru.</p></> : <><p className="text-sm text-ink-muted">Total pesanan</p><p className="font-serif text-4xl font-semibold">{rupiah(o.total_price)}</p></>}
             {payments.length > 0 && <ul className="space-y-2 border-t border-sand-200 pt-4 text-sm">{payments.map((p) => <li key={p.id} className="flex justify-between gap-3"><span>{p.kind === "DP" ? "DP" : "Pelunasan"} {rupiah(p.amount)}</span><Link href={`/invoice/${p.id}`} className="font-semibold text-amber underline underline-offset-4">Invoice</Link></li>)}</ul>}
             {o.tracking_number && <p className="border-t border-sand-200 pt-4 text-sm">Nomor resi <strong className="font-mono">{o.tracking_number}</strong></p>}
           </div>
+          {owner && o.status === "DONE" && <TestimonialForm orderId={o.id} old={story} name={user.profile?.name ?? ""} />}
           {!isEditable(o.status) && (
             <ol className="card p-5">
               {PUBLIC_STEPS.map((s) => {

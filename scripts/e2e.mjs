@@ -110,7 +110,11 @@ ok(await ops(...job("QC_APPROVED", { photo: png(50, 50) })));
 ok(await ops(...job("DISPATCHED", { tracking: "JNE123456" })), 409); // belum lunas
 ok(await me(`payments/${ok(await me(`orders/${id}/pay`)).url.split("/").pop()}/simulate`));
 ok(await ops(...job("DISPATCHED", { tracking: "JNE123456" })));
+const cerita = (c, over = {}) => c(`orders/${id}/testimonial`, "PUT", { name: "Uji <b>E2E</b>", role: "Pernikahan", quote: `Testimoni uji ${id}`, rating: "4", consent: "yes", ...over });
+ok(await cerita(me), 409); // belum selesai
 ok(await ops(...job("DONE")));
+ok(await cerita(thief), 409); ok(await cerita(me, { rating: "6" }), 400); ok(await cerita(me, { consent: "" }), 400);
+const kisah = ok(await cerita(me)).id;
 
 ok(await thief(`orders/${id}/reorder`), 404);
 const again = ok(await me(`orders/${id}/reorder`)).id;
@@ -133,6 +137,12 @@ ok(await me(`ops/customers/${view.order.user_id}/reset`), 401);
 const admin = client();
 ok(await admin("ops/login", "POST", { password: process.env.ADMIN_PASSWORD || process.env.OPS_PASSWORD }));
 ok(await me("ops/settings", "PATCH", { kind: "machine", id: "DTF", value: 1 }), 401);
+// Testimoni baru tampil setelah disetujui, dan hilang lagi begitu pelanggan mengubahnya.
+const tampil = async () => (await (await fetch(base)).text()).includes(`Testimoni uji ${id}`);
+assert.equal(await tampil(), false);
+ok(await me(`ops/testimonials/${kisah}`, "PATCH", { status: "PUBLISHED" }), 401);
+ok(await admin(`ops/testimonials/${kisah}`, "PATCH", { status: "PUBLISHED" })); assert.equal(await tampil(), true);
+ok(await cerita(me)); assert.equal(await tampil(), false);
 ok(await admin("ops/settings", "PATCH", { kind: "machine", id: "DTF", value: 0 }), 400);
 ok(await admin("ops/settings", "PATCH", { kind: "machine", id: "TIDAK-ADA", value: 5 }), 404);
 if (process.env.ADMIN_PASSWORD) { // tim ops tidak boleh menyentuh harga, pelanggan, atau pengaturan

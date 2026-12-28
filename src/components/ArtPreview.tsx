@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
-import { drawArtwork, loadFonts, loadLogo } from "@/lib/artwork";
+import { drawArtwork, loadFonts, loadLogo, pattern as drawPattern } from "@/lib/artwork";
+import { contrast } from "@/lib/preflight";
 import type { Design, PublicSku, Technique } from "@/lib/types";
 
 /** Artwork datar di atas warna bahan. Teknik satu nada diberi warna hasil jadinya agar tetap terbaca. */
@@ -24,4 +25,16 @@ export function ArtPreview({ sku, design, technique, guides, className = "" }: {
       {guides && <div className="absolute border border-dashed border-white mix-blend-difference" style={{ inset: `${(Math.max(2, Math.min(area.width_mm, area.height_mm) * 0.06) / area.height_mm) * 100}% ${(Math.max(2, Math.min(area.width_mm, area.height_mm) * 0.06) / area.width_mm) * 100}%` }} />}
     </div>
   );
+}
+
+/** Contoh motif dalam warna desain sekarang. Aksen yang menyatu dengan bahan diganti supaya motif tetap terlihat. */
+export function PatternSwatch({ pattern, accent, base }: { pattern: Design["pattern"]; accent: string; base: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const tint = contrast(accent, base) >= 1.5 ? accent : contrast("#FAF9F6", base) > contrast("#1A1A1D", base) ? "#FAF9F6" : "#1A1A1D";
+  useEffect(() => {
+    const c = ref.current!.getContext("2d")!;
+    c.clearRect(0, 0, 240, 160);
+    drawPattern(c, { pattern, ink: "#1A1A1D", layout: "frame" }, { x: 0, y: 0, w: 240, h: 160 }, 46, tint, false);
+  }, [pattern, tint]);
+  return <canvas ref={ref} width={240} height={160} aria-hidden className="block w-full rounded-lg" style={{ background: base }} />;
 }

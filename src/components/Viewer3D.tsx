@@ -3,6 +3,7 @@ import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "reac
 import { drawArtwork, loadFonts, loadLogo } from "@/lib/artwork";
 import type { Design, PublicSku, Technique } from "@/lib/types";
 import type { Viewer } from "@/lib/viewer";
+import { Loader } from "./Loader";
 
 export type ViewerHandle = { snapshot(): Promise<Blob> };
 type Props = { sku: Pick<PublicSku, "code" | "name" | "print_area_spec" | "surface">; design: Design; technique: Technique; view?: "front" | "hero" | "close"; spin?: boolean; className?: string; ref?: Ref<ViewerHandle>; onReady?: (ok: boolean) => void };
@@ -59,7 +60,7 @@ export function Viewer3D({ sku, design, technique, view = "hero", spin = false, 
     <div className={`relative ${className}`}>
       <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Model 3D ${sku.name} dengan desain Anda. Geser atau tekan tombol panah untuk memutar.`}
         className={`block size-full cursor-grab touch-pan-y transition-opacity duration-500 active:cursor-grabbing ${state === "ready" ? "opacity-100" : "opacity-0"}`} />
-      {state === "loading" && <p className="pointer-events-none absolute inset-0 grid place-items-center text-sm opacity-70" role="status">Menyiapkan model 3D…</p>}
+      {state === "loading" && <Loader className="pointer-events-none absolute inset-0"><span className="opacity-70">Menyiapkan model 3D…</span></Loader>}
       {state === "failed" && (
         <div className="absolute inset-0 grid place-items-center p-6 text-center">
           <div>

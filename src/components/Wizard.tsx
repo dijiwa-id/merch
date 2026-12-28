@@ -1,4 +1,5 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api, message } from "@/lib/api";
 import { LIBRARY, MOOD_INFO } from "@/lib/concepts";
@@ -32,6 +33,9 @@ export function Wizard({ saved, min, start, extra: wanted }: { saved: Profile | 
   const [extra, setExtra] = useState(wanted);
   const { data, error: allocError, loading } = useAllocation({ budget, qty, targetDate, segment, sku: extra?.code });
   const tier = data?.tiers.find((t) => t.tier === picked) ?? data?.tiers.at(-1);
+  const router = useRouter();
+  // Mesin 3D diunduh selagi pelanggan mengisi langkah pertama.
+  useEffect(() => { import("@/lib/viewer").catch(() => {}); }, []);
   const head = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; return; } head.current?.focus(); scrollTo({ top: 0 }); }, [step]);
@@ -55,7 +59,7 @@ export function Wizard({ saved, min, start, extra: wanted }: { saved: Profile | 
     setBusy(true); setError("");
     try {
       const { id } = await api<{ id: string }>("orders", "POST", { segment, budget, qty, targetDate, mood, main, sub, packaging: tier.packaging.code, skus: tier.items.map((i) => i.sku.code) });
-      location.assign(`/studio/canvas/${id}`);
+      router.push(`/studio/canvas/${id}`);
     } catch (e) { setError(message(e)); setBusy(false); }
   };
   const title = (t: string, s: string) => (

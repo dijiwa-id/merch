@@ -2,6 +2,7 @@ import "server-only";
 import { notFound, redirect } from "next/navigation";
 import { isUuid } from "./http.ts";
 import { getOrder, listOrders } from "./orders.ts";
+import { syncPayments } from "./payments.ts";
 import { getUser } from "./session.ts";
 import { isEditable } from "./types.ts";
 
@@ -9,6 +10,8 @@ import { isEditable } from "./types.ts";
 export async function studioOrder(ids: string[] | undefined, page: "canvas" | "proof") {
   const user = await getUser();
   if (!ids) {
+    // Pelanggan kembali ke sini setelah membeli kredit AI.
+    if (user) await syncPayments({ userId: user.id });
     const draft = user && (await listOrders({ userId: user.id })).find((o) => isEditable(o.status));
     redirect(draft ? `/studio/${page}/${draft.id}` : "/onboarding");
   }

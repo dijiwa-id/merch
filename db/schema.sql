@@ -100,12 +100,13 @@ CREATE TABLE IF NOT EXISTS payments (
   kind VARCHAR(10) NOT NULL,                 -- DP | FINAL
   gateway_id VARCHAR(50) UNIQUE NOT NULL,
   amount NUMERIC(14,2) NOT NULL,
-  status VARCHAR(10) NOT NULL DEFAULT 'PENDING', -- PENDING | PAID | EXPIRED
+  status VARCHAR(10) NOT NULL DEFAULT 'PENDING', -- PENDING | PAID | EXPIRED | EXTRA (uang masuk dobel, harus dikembalikan) | REFUNDED
   redirect_url TEXT,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   paid_at TIMESTAMPTZ
 );
-CREATE UNIQUE INDEX IF NOT EXISTS payments_open ON payments(order_id, kind) WHERE status <> 'EXPIRED';
+DROP INDEX IF EXISTS payments_open;
+CREATE UNIQUE INDEX IF NOT EXISTS payments_active ON payments(order_id, kind) WHERE status IN ('PENDING','PAID');
 
 CREATE TABLE IF NOT EXISTS order_events (
   id BIGSERIAL PRIMARY KEY,
@@ -164,3 +165,16 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at TIMESTAMPTZ NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
+
+-- Testimoni pelanggan. order_id kosong = contoh dari seed, selalu diberi label "Contoh" di halaman.
+CREATE TABLE IF NOT EXISTS testimonials (
+  id UUID PRIMARY KEY,
+  order_id UUID UNIQUE REFERENCES orders(id),
+  sku_code VARCHAR(32) NOT NULL,
+  name VARCHAR(80) NOT NULL,
+  role VARCHAR(80) NOT NULL DEFAULT '',
+  quote VARCHAR(400) NOT NULL,
+  rating INT NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  status VARCHAR(12) NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','PUBLISHED','HIDDEN')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

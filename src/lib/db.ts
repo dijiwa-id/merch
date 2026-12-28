@@ -18,6 +18,8 @@ async function connect(): Promise<Db> {
     pg.types.setTypeParser(NUMERIC, Number);
     pg.types.setTypeParser(DATE, (v) => v);
     const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+    // Tanpa pendengar ini, koneksi menganggur yang diputus server database mematikan proses Node.
+    pool.on("error", (e) => console.error("PostgreSQL", e.message));
     exec = (sql) => pool.query(sql);
     db = {
       query: async (sql, params) => (await pool.query(sql, params)).rows,
@@ -58,6 +60,8 @@ async function seed(db: Db) {
   await db.tx(async (t) => {
     for (const m of s.machines) await t.query("INSERT INTO machines VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [m.technique, m.name, m.daily_capacity]);
     for (const p of s.packagings) await t.query("INSERT INTO packagings VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [p.code, p.name, p.hpp]);
+    for (const q of s.testimonials ?? [])
+      await t.query("INSERT INTO testimonials (id,sku_code,name,role,quote,rating,status) VALUES ($1,$2,$3,$4,$5,$6,'PUBLISHED') ON CONFLICT DO NOTHING", [q.id, q.sku_code, q.name, q.role, q.quote, q.rating]);
     for (const k of s.skus)
       await t.query(
         `INSERT INTO skus (code,name,category,description,techniques,sizes,segments,surface,tintable,moq,base_hpp,margin_pct,reject_buffer_pct,print_area_spec,lead_time_days)

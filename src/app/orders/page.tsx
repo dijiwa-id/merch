@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { Badge, Empty, Shell } from "@/components/ui";
 import { query } from "@/lib/db";
 import { listOrders } from "@/lib/orders";

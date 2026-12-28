@@ -1,17 +1,25 @@
-import Link from "next/link";
+import Link from "@/components/Link";
+import { getUser } from "@/lib/session";
 import { Wordmark } from "./ui";
 
 const LINKS = [["/catalog", "Katalog"], ["/segments/wedding", "Pernikahan"], ["/segments/corporate", "Korporat"], ["/segments/umkm", "UMKM"]] as const;
 
-export const SiteHeader = ({ light }: { light?: boolean }) => (
+export async function SiteHeader({ light }: { light?: boolean }) {
+  const member = !!(await getUser())?.profile;
+  const line = `btn-line ${light ? "!border-white/45 !bg-white/10 !text-white backdrop-blur-sm hover:!bg-white/25" : ""}`;
+  return (
   <header className={`relative z-10 flex items-center justify-between gap-4 px-5 py-4 sm:px-10 sm:py-6 lg:px-14 ${light ? "text-white" : ""}`}>
     <div className="flex items-center gap-10">
       <Wordmark light={light} />
       <nav aria-label="Situs" className="hidden gap-7 text-sm font-medium md:flex">{LINKS.map(([href, t]) => <Link key={href} href={href} className="underline-offset-8 hover:underline">{t}</Link>)}</nav>
     </div>
-    <div className="flex items-center gap-4 text-sm font-medium"><Link href="/orders" className="underline-offset-8 hover:underline max-sm:hidden">Pesanan saya</Link><Link href="/onboarding" className={`btn ${light ? "!bg-sand-200 !text-ink hover:!bg-white" : ""}`}>Mulai pesan</Link></div>
+    <div className="flex shrink-0 items-center gap-2 text-sm font-medium">
+      {member ? <Link href="/orders" className={line}>Pesanan saya</Link> : <><Link href="/login" className="px-3 py-2.5 font-semibold underline-offset-8 hover:underline">Masuk</Link><Link href="/signup" className={line}>Daftar</Link></>}
+      <Link href="/onboarding" className={`btn max-sm:hidden ${light ? "!bg-sand-200 !text-ink hover:!bg-white" : ""}`}>Mulai pesan</Link>
+    </div>
   </header>
-);
+  );
+}
 
 export const SiteFooter = () => (
   <footer className="border-t border-sand-200 bg-white">

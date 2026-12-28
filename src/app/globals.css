@@ -23,6 +23,8 @@
   --color-bad-soft: #fff1f2;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --animate-rise: rise 0.45s var(--ease-out) both;
+  --animate-late: late 0.3s 0.2s var(--ease-out) both;
+  @keyframes late { from { opacity: 0; } }
   @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
 }
 
@@ -42,6 +44,8 @@
   .field { @apply w-full rounded-xl border border-sand-300 bg-sand-50 px-3.5 py-2.5 text-sm text-ink transition-colors hover:border-sand-400 focus:border-amber focus:outline-none focus-visible:ring-2 focus-visible:ring-amber/30; }
   .label { @apply mb-1.5 block text-xs font-semibold text-ink; }
   .pick { @apply rounded-2xl border border-sand-300 bg-white p-3.5 text-left transition-colors hover:border-ink-soft aria-pressed:border-ink aria-pressed:bg-sand-50 aria-pressed:shadow-[inset_0_0_0_1px_var(--color-ink)]; }
+  /* Ikon dijiwa "tumbuh" dari bawah ke atas; warnanya mengikuti teks di sekitarnya. */
+  .loader { width: 3.5rem; aspect-ratio: 1; mask: url("/mark.svg") center / contain no-repeat; background: linear-gradient(to top, currentColor 48%, color-mix(in srgb, currentColor 16%, transparent) 56%) 0 100% / 100% 240%; animation: grow 1.5s cubic-bezier(0.65, 0, 0.35, 1) infinite alternate; }
   .th { @apply px-5 py-3 text-left text-xs font-semibold text-ink-soft; }
   .td { @apply px-5 py-4 align-top; }
 }
@@ -57,6 +61,8 @@ input[type="range"].slim::-webkit-slider-runnable-track { height: 2px; }
 input[type="range"].slim::-moz-range-track { height: 2px; }
 input[type="range"].slim::-webkit-slider-thumb { width: 16px; height: 16px; margin-top: -7px; border: 0; background: var(--color-sand-200); }
 input[type="range"].slim::-moz-range-thumb { width: 16px; height: 16px; border: 0; background: var(--color-sand-200); }
+
+@keyframes grow { from { background-position-y: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
