@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api, message } from "@/lib/api";
-import { LIBRARY, MOOD_INFO } from "@/lib/concepts";
+import { LIBRARY, MOOD_INFO, suited } from "@/lib/concepts";
 import { FEATURED } from "@/lib/pricing";
 import { adapt } from "@/lib/preflight";
 import { MOODS, SEGMENTS, rupiah, tanggal, thumbOf, type Design, type Mood, type Profile, type PublicSku, type Segment } from "@/lib/types";
@@ -145,7 +145,7 @@ export function Wizard({ saved, min, start, extra: wanted, pack }: { pack: boole
                   {MOODS.map((m) => <button key={m} type="button" className="pick" aria-pressed={mood === m} onClick={() => setMood(m)}><span className="mb-2 flex gap-1.5">{MOOD_INFO[m].swatch.map((c) => <span key={c} className="size-4 rounded-full border border-black/10" style={{ background: c }} />)}</span><span className="block text-sm font-semibold">{MOOD_INFO[m].name}</span><span className="text-xs text-ink-soft">{MOOD_INFO[m].note}</span></button>)}
                 </div>
               </div>
-              {item && <Viewer3D sku={item.sku} technique={item.technique} design={adapt(base, item.sku.print_area_spec, item.technique, item.sku.surface)} spin className="h-80 rounded-3xl bg-linear-to-b from-sand-100 to-sand-200 lg:h-full lg:min-h-96" />}
+              {item && <Viewer3D sku={item.sku} technique={item.technique} design={adapt({ ...base, layout: suited(base.layout, item.sku.model) }, item.sku.print_area_spec, item.technique, item.sku.surface)} spin className="h-80 rounded-3xl bg-linear-to-b from-sand-100 to-sand-200 lg:h-full lg:min-h-96" />}
             </div>
           </>}
 

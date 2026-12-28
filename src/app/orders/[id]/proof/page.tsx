@@ -7,7 +7,7 @@ import { isUuid } from "@/lib/http";
 import { approvalOf, catalog, getOrder, proofsOf } from "@/lib/orders";
 import { PASS_SCORE } from "@/lib/preflight";
 import { getUser } from "@/lib/session";
-import { FONT_LABEL, PATTERN_LABEL, TECHNIQUE_LABEL, rupiah, tanggal, waktu } from "@/lib/types";
+import { CREST_LABEL, FONT_LABEL, PATTERN_LABEL, TECHNIQUE_LABEL, printed, rupiah, tanggal, waktu } from "@/lib/types";
 
 type Props = { params: Promise<{ id: string }> };
 const load = async (id: string) => (isUuid(id) ? getOrder(id).catch(() => null) : null);
@@ -58,7 +58,7 @@ export default async function ProofSheet({ params }: Props) {
                 </div></div><figcaption className="mt-2 text-ink-muted">Artwork {a.width_mm} × {a.height_mm} mm. Garis putus-putus adalah batas area cetak{mono && "; hitam berarti bagian yang dikerjakan mesin"}.</figcaption></figure>
             </div>}
             <div className="mt-6 grid gap-x-8 gap-y-5 sm:grid-cols-2">
-              <Spec title="Isi desain" rows={[["Teks utama", d.main || "Tanpa teks"], ["Baris kedua", d.sub], ["Tautan QR", d.qr], ["Logo atau gambar", d.logo ? (d.logo.ai ? "Gambar AI" : "Logo pelanggan") : ""], ["Huruf", FONT_LABEL[d.font]], ["Motif", PATTERN_LABEL[d.pattern]],
+              <Spec title="Isi desain" rows={[["Teks tercetak", printed(d).join(", ") || "Tanpa teks"], ["Bentuk inisial", d.monogram && !d.logo ? CREST_LABEL[d.crest ?? "ring"] : ""], ["Tautan QR", d.qr], ["Logo atau gambar", d.logo ? (d.logo.ai ? "Gambar AI" : "Logo pelanggan") : ""], ["Huruf", FONT_LABEL[d.font]], ["Motif", PATTERN_LABEL[d.pattern]],
                 ["Warna produk", i.sku.surface ? "Warna asli bahan" : <Swatch hex={d.productColor} />], ["Warna cetak", mono ? "Satu nada, mengikuti bahan" : <span className="flex flex-wrap justify-end gap-x-3"><Swatch hex={d.ink} />{d.accent !== d.ink && <Swatch hex={d.accent} />}</span>]]} />
               <Spec title="Spesifikasi produksi" rows={[["Teknik", TECHNIQUE_LABEL[i.technique]], ["Ukuran produk", i.size], ["Area cetak", `${a.width_mm} × ${a.height_mm} mm`], ["Bleed", `${a.bleed_mm} mm`], ["Resolusi", `${a.min_dpi} DPI`], ["Pemeriksaan berkas", p && (p.qa_score >= PASS_SCORE ? "Siap cetak" : "Diperiksa manual oleh tim")], ["ID berkas cetak", p && <span className="font-mono">{p.print_file_url.split("/").pop()!.slice(0, 8).toUpperCase()}</span>]]} />
             </div>

@@ -6,10 +6,10 @@ import { api, message } from "@/lib/api";
 import { LIBRARY, MOOD_INFO, PRODUCT_COLORS, proposals, type Proposal } from "@/lib/concepts";
 import type { OrderView } from "@/lib/orders";
 import { PASS_SCORE, preflight } from "@/lib/preflight";
-import { MOODS, PATTERNS, FONT_LABEL, PATTERN_LABEL, TECHNIQUE_LABEL, modelOf, rupiah, tanggal, type Design, type PublicSku } from "@/lib/types";
+import { CREST_LABEL, CRESTS, HAND_FONTS, MOODS, PATTERNS, PRINT_FONTS, FONT_LABEL, initialsOf, onlyInitials, PATTERN_LABEL, TECHNIQUE_LABEL, modelOf, rupiah, tanggal, type Design, type PublicSku } from "@/lib/types";
 import type { AiImage, ImageModel } from "@/lib/credits";
 import { AiImagePanel } from "./AiImage";
-import { ArtPreview, PatternSwatch } from "./ArtPreview";
+import { ArtPreview, CrestSwatch, PatternSwatch } from "./ArtPreview";
 import { Viewer3D } from "./Viewer3D";
 import { Notice } from "./ui";
 
@@ -101,6 +101,7 @@ export function Studio({ initial, skus, packagings, kits, ai, credits, aiImage }
   const templates = useMemo(() => proposals(settled, LIBRARY[settled.design.mood]), [settled]);
   const check = preflight(d, sku.print_area_spec, technique, sku.surface);
   const allPass = items.every((i) => preflight(i.design, i.sku.print_area_spec, i.technique, i.sku.surface).score >= PASS_SCORE);
+  const wedding = view.order.segment === "WEDDING";
   const left = budget - view.total;
   const late = view.earliest > view.order.target_date;
 
@@ -115,11 +116,11 @@ export function Studio({ initial, skus, packagings, kits, ai, credits, aiImage }
     await flush().catch(() => {});
   };
   const copyToAll = () => {
-    const { main, sub, qr, logo } = d;
-    const next = items.map((i) => ({ ...i, design: { ...i.design, main, sub, qr, logo } }));
+    const { main, sub, qr, logo, font, monogram, crest, initials, initialsOnly } = d;
+    const next = items.map((i) => ({ ...i, design: { ...i.design, main, sub, qr, logo, font, monogram, crest, initials, initialsOnly } }));
     setItems(next);
     save({ items: Object.fromEntries(next.map((i) => [i.id, { design: i.design }])) });
-    setNote({ tone: "ok", text: "Teks, logo, dan QR disalin ke semua produk." });
+    setNote({ tone: "ok", text: "Teks, huruf, inisial, logo, dan QR disalin ke semua produk." });
   };
 
   const generate = async () => {
@@ -202,6 +203,14 @@ export function Studio({ initial, skus, packagings, kits, ai, credits, aiImage }
             {note && <Notice tone={note.tone}>{note.text}</Notice>}
           </section>
 
+          {wedding && !d.logo && <InitialsPicker design={d} edit={edit} />}
+
+          <section className="space-y-3 py-5">
+            <h2 className="label">Gaya huruf</h2>
+            <FontGrid label="Tulisan tangan" fonts={HAND_FONTS} design={d} edit={edit} />
+            <FontGrid label="Huruf cetak" fonts={PRINT_FONTS} design={d} edit={edit} />
+          </section>
+
           {sku.tintable && (
             <section className="py-5">
               <h2 className="label">Warna produk</h2>
@@ -234,7 +243,7 @@ export function Studio({ initial, skus, packagings, kits, ai, credits, aiImage }
               </ul>
           </section>
 
-          {aiImage && <AiImagePanel {...aiImage} orderId={initial.order.id} itemId={current} credits={credits} flush={flush} applied={d.logo?.id} onApply={(logo) => edit({ logo, monogram: false })} />}
+          {aiImage && <AiImagePanel {...aiImage} technique={technique} orderId={initial.order.id} itemId={current} credits={credits} flush={flush} applied={d.logo?.id} onApply={(logo) => edit({ logo, monogram: false })} />}
 
           <section className="space-y-3 py-5">
             <h2 className="label" id="motif">Motif grafis</h2>
@@ -249,13 +258,12 @@ export function Studio({ initial, skus, packagings, kits, ai, credits, aiImage }
             {d.layout === "center" && d.pattern !== "none" && <p className="text-xs text-ink-muted">Di tata letak Tengah, motif tampil samar di belakang teks. <button className="font-semibold text-amber underline underline-offset-4" onClick={() => edit({ layout: "band" })}>Tampilkan jelas di pita bawah</button></p>}
           </section>
 
-          <Fold title="Tata letak, huruf, dan warna">
+          <Fold title="Tata letak dan warna">
             <Choice label="Tata letak" value={d.layout} options={LAYOUT} onChange={(layout) => edit({ layout })} />
-            <Choice label="Huruf" value={d.font} options={FONT_LABEL} onChange={(font) => edit({ font })} />
             {technique === "LASER_ENGRAVE" || technique === "EMBOSS"
               ? <p className="text-sm text-ink-muted">{TECHNIQUE_LABEL[technique]} mengikuti warna bahan, jadi tidak memakai tinta.</p>
               : <div className="flex gap-6"><Color label="Teks" value={d.ink} onChange={(ink) => edit({ ink })} /><Color label="Motif" value={d.accent} onChange={(accent) => edit({ accent })} /></div>}
-            {!d.logo && <label className="flex items-center gap-2.5 text-sm"><input type="checkbox" className="size-4.5 accent-ink" checked={d.monogram} onChange={(e) => edit({ monogram: e.target.checked })} />Tampilkan monogram inisial</label>}
+            {!d.logo && !wedding && <label className="flex items-center gap-2.5 text-sm"><input type="checkbox" className="size-4.5 accent-ink" checked={d.monogram} onChange={(e) => edit({ monogram: e.target.checked })} />Tampilkan monogram inisial</label>}
           </Fold>
 
           <Fold title="Logo, QR, dan brand kit">
@@ -289,6 +297,49 @@ export function Studio({ initial, skus, packagings, kits, ai, credits, aiImage }
   );
 }
 
+type Edit = (patch: Partial<Design>) => void;
+const chip = "rounded-full border border-sand-300 px-3.5 py-1.5 text-sm transition-colors hover:border-ink-soft aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-white";
+
+/** Contoh memakai teks pelanggan sendiri, supaya bentuk huruf namanya langsung terlihat. */
+function FontGrid({ label, fonts, design: d, edit }: { label: string; fonts: readonly Design["font"][]; design: Design; edit: Edit }) {
+  const sample = (onlyInitials(d) ? initialsOf(d) : d.main.trim()) || "Nama Anda";
+  return (
+    <div><p className="mb-1.5 text-xs text-ink-muted">{label}</p>
+      <div className="grid grid-cols-2 gap-2" role="group" aria-label={label}>
+        {fonts.map((f) => (
+          <button key={f} type="button" className="pick !px-3 !py-2" aria-pressed={d.font === f} aria-label={FONT_LABEL[f]} onClick={() => edit({ font: f })}>
+            <span aria-hidden className={`block truncate py-1 leading-snug ${fonts === HAND_FONTS ? "text-2xl" : "text-lg"}`} style={{ fontFamily: `var(--f-${f})` }}>{sample}</span>
+            <span aria-hidden className="block text-xs text-ink-muted">{FONT_LABEL[f]}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const SHOW = { names: "Nama saja", both: "Inisial dan nama", initials: "Inisial saja" };
+function InitialsPicker({ design: d, edit }: { design: Design; edit: Edit }) {
+  const show = !d.monogram ? "names" : d.initialsOnly ? "initials" : "both";
+  return (
+    <section className="space-y-3 py-5">
+      <Choice label="Nama dan inisial pasangan" value={show} options={SHOW} onChange={(v) => edit({ monogram: v !== "names", initialsOnly: v === "initials" })} />
+      {d.monogram && <>
+        <div className="grid grid-cols-3 gap-2" role="group" aria-label="Bentuk inisial">
+          {CRESTS.map((k) => (
+            <button key={k} type="button" className="pick !p-2" aria-pressed={(d.crest ?? "ring") === k} onClick={() => edit({ crest: k })}>
+              <CrestSwatch kind={k} design={d} />
+              <span className="mt-1 block text-center text-xs font-semibold">{CREST_LABEL[k]}</span>
+            </button>
+          ))}
+        </div>
+        <label className="block text-sm"><span className="mb-1.5 block text-ink-muted">Huruf inisial (maks. 3)</span>
+          <input className="field max-w-32 uppercase" maxLength={3} value={d.initials ?? ""} placeholder={initialsOf({ main: d.main })} onChange={(e) => edit({ initials: e.target.value.replace(/[^\p{L}\p{N}]/gu, "") })} /></label>
+        <p className="text-xs text-ink-muted">Kosongkan untuk memakai huruf depan dari teks utama. {show === "initials" && "Nama lengkap tidak dicetak."}</p>
+      </>}
+    </section>
+  );
+}
+
 const Fold = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <details className="group py-1">
     <summary className="flex list-none items-center justify-between py-4 text-sm font-semibold [&::-webkit-details-marker]:hidden">{title}<span aria-hidden className="text-lg leading-none text-ink-soft transition-transform group-open:rotate-45">+</span></summary>
@@ -309,7 +360,7 @@ export const Color = ({ label, value, onChange }: { label: string; value: string
 function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: Record<T, string>; onChange: (v: T) => void }) {
   return (
     <fieldset><legend className="label">{label}</legend><div className="flex flex-wrap gap-1.5">
-      {(Object.entries(options) as [T, string][]).map(([k, v]) => <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)} className="rounded-full border border-sand-300 px-3.5 py-1.5 text-sm transition-colors hover:border-ink-soft aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-white">{v}</button>)}
+      {(Object.entries(options) as [T, string][]).map(([k, v]) => <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)} className={chip}>{v}</button>)}
     </div></fieldset>
   );
 }

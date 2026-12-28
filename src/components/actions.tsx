@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, copy, message } from "@/lib/api";
-import type { Design } from "@/lib/types";
+import { FONTS, FONT_LABEL, type Design } from "@/lib/types";
 import { Color } from "./Studio";
 import { Consent } from "./Consent";
 import { Notice } from "./ui";
@@ -147,7 +147,7 @@ export function KitForm() {
       <label className="block"><span className="label">Nama</span><input name="name" className="field" required maxLength={60} /></label>
       <label className="block"><span className="label">Logo (PNG, JPG, atau WebP)</span><input name="logo" type="file" accept="image/png,image/jpeg,image/webp" className="field" /></label>
       <div className="flex gap-6"><Color label="Teks" value={ink} onChange={setInk} /><Color label="Motif" value={accent} onChange={setAccent} /></div>
-      <label className="block"><span className="label">Huruf</span><select className="field" value={font} onChange={(e) => setFont(e.target.value as Design["font"])}><option value="serif">Klasik (Cormorant Garamond)</option><option value="sans">Modern (Plus Jakarta Sans)</option><option value="mono">Teknis (JetBrains Mono)</option><option value="script">Tulisan tangan (Great Vibes)</option><option value="roman">Romawi (Cinzel)</option></select></label>
+      <label className="block"><span className="label">Huruf</span><select className="field" value={font} onChange={(e) => setFont(e.target.value as Design["font"])}>{FONTS.map((f) => <option key={f} value={f}>{FONT_LABEL[f]}</option>)}</select></label>
       {error && <Notice>{error}</Notice>}
       <button className="btn" disabled={busy}>{busy ? "Menyimpan…" : "Simpan brand kit"}</button>
     </form>

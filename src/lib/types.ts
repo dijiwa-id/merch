@@ -42,17 +42,42 @@ export const MOODS = ["luxury", "corporate", "botanical", "nusantara", "romantic
 export type Mood = (typeof MOODS)[number];
 export const PATTERNS = ["none", "deco", "facet", "botanical", "kawung", "floral", "arabesque", "celestial", "sunburst", "mendung", "terrazzo", "parang", "truntum", "songket", "rattan", "guilloche", "wave", "quatrefoil", "hexagon", "herringbone", "palm"] as const;
 export const LAYOUTS = ["center", "band", "frame", "plaque", "arch", "medallion"] as const;
-export const FONTS = ["serif", "sans", "mono", "script", "roman"] as const;
+/** Aksara sambung dan tulisan tangan; paling indah untuk nama dan inisial. */
+export const HAND_FONTS = ["script", "allura", "alexbrush", "pinyon", "parisienne", "dancing", "sacramento", "delafield", "caveat"] as const;
+export const PRINT_FONTS = ["serif", "playfair", "italiana", "roman", "poiret", "sans", "mono"] as const;
+export const FONTS = [...HAND_FONTS, ...PRINT_FONTS] as const;
+export const isHand = (f: Design["font"]) => (HAND_FONTS as readonly string[]).includes(f);
 export const PATTERN_LABEL: Record<(typeof PATTERNS)[number], string> = { none: "Polos", deco: "Art deco", facet: "Faset", botanical: "Daun", kawung: "Kawung", floral: "Bunga", arabesque: "Arabesque", celestial: "Bintang", sunburst: "Sinar", mendung: "Megamendung", terrazzo: "Terrazzo", parang: "Parang", truntum: "Truntum", songket: "Songket", rattan: "Anyam rotan", guilloche: "Guilloche", wave: "Gelombang", quatrefoil: "Kisi kelopak", hexagon: "Segi enam", herringbone: "Tulang ikan", palm: "Palem" };
-export const FONT_LABEL: Record<(typeof FONTS)[number], string> = { serif: "Klasik", sans: "Modern", mono: "Teknis", script: "Tulisan tangan", roman: "Romawi" };
+export const FONT_LABEL: Record<(typeof FONTS)[number], string> = { 
+  script: "Great Vibes", allura: "Allura", alexbrush: "Alex Brush", pinyon: "Pinyon", parisienne: "Parisienne", dancing: "Dancing", sacramento: "Sacramento", delafield: "Tanda tangan", caveat: "Catatan",
+  serif: "Klasik", playfair: "Playfair", italiana: "Italiana", roman: "Romawi", poiret: "Art deco", sans: "Modern", mono: "Teknis",
+};
+export const CRESTS = ["ring", "wreath", "line", "entwined", "diamond", "seal"] as const;
+export const CREST_LABEL: Record<(typeof CRESTS)[number], string> = { ring: "Cincin", wreath: "Karangan daun", line: "Garis tengah", entwined: "Bertaut", diamond: "Berlian", seal: "Segel" };
 
 export type Design = {
   main: string; sub: string; mood: Mood;
   pattern: (typeof PATTERNS)[number]; layout: (typeof LAYOUTS)[number]; font: (typeof FONTS)[number];
   ink: string; accent: string; productColor: string;
   monogram: boolean; qr: string;
-  logo: { id: string; width: number; height: number; /** Gambar AI: diberi tempat lebih besar daripada logo. */ ai?: boolean } | null;
+  /** Bentuk monogram; kosong = cincin (desain sebelum pilihan ini ada). */
+  crest?: (typeof CRESTS)[number];
+  /** Inisial pilihan pelanggan; kosong = diambil dari teks utama. */
+  initials?: string;
+  /** Hanya inisial dan subteks yang dicetak; teks utama tetap tersimpan. Berlaku bila monogram tampil. */
+  initialsOnly?: boolean;
+  logo: { id: string; width: number; height: number; /** Gambar AI: diberi tempat lebih besar daripada logo. */ ai?: boolean; /** Teknik yang aturannya sudah diterapkan ke gambar AI ini. */ technique?: Technique | null } | null;
 };
+/** Huruf monogram. "Raka Putra & Dinda Ayu" menjadi RD: satu huruf per orang, bukan per kata. */
+export const initialsOf = (d: Pick<Design, "main" | "initials">) => {
+  if (d.initials?.trim()) return d.initials.replace(/[^\p{L}\p{N}]/gu, "").toUpperCase().slice(0, 3);
+  const first = (s: string) => s.match(/[\p{L}\p{N}]/u)?.[0]!.toUpperCase() ?? "";
+  const people = d.main.split(/\s*[&+]\s*|\s+(?:dan|and)\s+/i).filter((s) => first(s));
+  return (people.length > 1 ? people : d.main.split(/[^\p{L}\p{N}]+/u)).map(first).join("").slice(0, 2);
+};
+export const onlyInitials = (d: Design) => d.monogram && !d.logo && !!d.initialsOnly && !!initialsOf(d);
+/** Semua tulisan yang benar-benar tercetak, untuk pemeriksaan proof. */
+export const printed = (d: Design) => [d.monogram && !d.logo && initialsOf(d) ? `Inisial ${initialsOf(d)}` : "", onlyInitials(d) ? "" : d.main, d.sub].map((s) => s.trim()).filter(Boolean);
 export type Flag = { level: "error" | "warn"; message: string };
 export type Preflight = { score: number; flags: Flag[] };
 

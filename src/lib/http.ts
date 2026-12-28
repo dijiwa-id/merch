@@ -1,4 +1,4 @@
-import { SEGMENTS, FONTS, LAYOUTS, MOODS, PATTERNS, type Design, type Profile } from "./types.ts";
+import { SEGMENTS, CRESTS, FONTS, LAYOUTS, MOODS, PATTERNS, type Design, type Profile } from "./types.ts";
 
 /** Kesalahan yang pesannya aman ditampilkan ke pengguna. */
 export class HttpError extends Error {
@@ -74,7 +74,7 @@ export const design = (d: any): Omit<Design, "logo"> & { logoId: string | null }
   return {
     main: text(d.main, 28, "Teks utama"), sub: text(d.sub, 32, "Subteks"),
     mood: oneOf(d.mood, MOODS, "Mood"), pattern: oneOf(d.pattern, PATTERNS, "Motif"), layout: oneOf(d.layout, LAYOUTS, "Tata letak"), font: oneOf(d.font, FONTS, "Huruf"),
-    ink: hex(d.ink), accent: hex(d.accent), productColor: hex(d.productColor), monogram: d.monogram === true, qr: url(d.qr ?? ""),
+    ink: hex(d.ink), accent: hex(d.accent), productColor: hex(d.productColor), monogram: d.monogram === true, crest: oneOf(d.crest ?? "ring", CRESTS, "Bentuk monogram"), initials: text(d.initials ?? "", 5, "Inisial"), initialsOnly: d.initialsOnly === true, qr: url(d.qr ?? ""),
     logoId: d.logo?.id ? uuid(d.logo.id) : null,
   };
 };

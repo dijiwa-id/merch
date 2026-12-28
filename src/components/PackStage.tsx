@@ -9,7 +9,7 @@ import type { TierView } from "./useAllocation";
 
 const OUT = 560;
 /** Kotak paket terbuka berisi produk dari katalog. `items` null = isi paket sedang dihitung server. */
-export function PackStage({ segment, text, items, failed, focus, dir = 1, onReady, className = "" }: { /** Arah geser saat paket berganti: 1 = maju ke kiri. */ dir?: 1 | -1; onReady?: (s: Segment) => void; segment: Segment; text: { main: string; sub: string }; items: TierView["items"] | null; failed: boolean; focus: string | null; className?: string }) {
+export function PackStage({ segment, items, failed, focus, dir = 1, onReady, className = "" }: { /** Arah geser saat paket berganti: 1 = maju ke kiri. */ dir?: 1 | -1; onReady?: (s: Segment) => void; segment: Segment; items: TierView["items"] | null; failed: boolean; focus: string | null; className?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const viewer = useRef<Viewer | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
@@ -19,7 +19,7 @@ export function PackStage({ segment, text, items, failed, focus, dir = 1, onRead
   const [alive, setAlive] = useState(false);
   const name = PACKAGES[segment].name;
   // Menggeser slider mengirim daftar baru dengan isi yang sama; adegan hanya disusun ulang kalau isinya memang berubah.
-  const scene = items && JSON.stringify([segment, text.main, text.sub, items.map((i) => [i.sku.code, i.sku.model, i.sku.model_file, i.technique])]);
+  const scene = items && JSON.stringify([segment, items.map((i) => [i.sku.code, i.sku.model, i.sku.model_file, i.technique])]);
 
   useEffect(() => {
     let gone = false;
@@ -46,7 +46,7 @@ export function PackStage({ segment, text, items, failed, focus, dir = 1, onRead
     setState("loading");
     if (!items) return;
     let stale = false;
-    packParts(segment, items, text).then((parts) => {
+    packParts(segment, items).then((parts) => {
       if (stale || !viewer.current) return;
       return viewer.current.compose(parts, cleared.current).then(() => {
         if (stale || !viewer.current) return;

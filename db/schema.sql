@@ -146,6 +146,7 @@ CREATE TABLE IF NOT EXISTS ai_images (
   prompt VARCHAR(300) NOT NULL,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
+ALTER TABLE ai_images ADD COLUMN IF NOT EXISTS technique VARCHAR(20);
 CREATE INDEX IF NOT EXISTS ai_images_user ON ai_images(user_id, created_at DESC);
 
 -- Data diri pelanggan; consent_at = waktu pelanggan menyetujui pemakaian datanya.

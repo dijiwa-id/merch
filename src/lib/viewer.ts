@@ -762,8 +762,15 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
     },
     snapshot() {
       Object.assign(now, goal);
+      // Always square and 1200 px: the proof must not depend on the shape of the customer's screen.
+      renderer.setPixelRatio(1);
+      renderer.setSize(1200, 1200, false);
+      camera.aspect = 1;
+      camera.updateProjectionMatrix();
       render();
-      return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Snapshot failed"))), "image/png"));
+      const shot = new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Snapshot failed"))), "image/png"));
+      resize();
+      return shot;
     },
     dispose() {
       disposed = true;

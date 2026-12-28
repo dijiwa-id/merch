@@ -95,10 +95,14 @@ export const LIBRARY: Record<Mood, [Concept, ...Concept[]]> = {
   ],
 };
 
+/** Benda bulat dan segi enam: bidang persegi di tengahnya canggung, jadi bingkai dan panel diganti medali. */
+const ROUND = ["slice", "mirror", "woodtag", "pin"];
+export const suited = (layout: Design["layout"], model: string): Design["layout"] => (ROUND.includes(model) && layout !== "center" && layout !== "band" ? "medallion" : layout);
+
 export type Proposal = { name: string; rationale: string; design: Design; score: number };
 
 /** Menyesuaikan konsep dengan area cetak dan teknik satu produk, lengkap dengan skor preflight. */
 export const proposals = ({ design, sku, technique }: OrderItem, concepts: Concept[]) => concepts.map(({ name, rationale, ...c }): Proposal => {
-  const d = adapt({ ...design, ...c, monogram: c.monogram && !design.logo }, sku.print_area_spec, technique, sku.surface);
+  const d = adapt({ ...design, ...c, layout: suited(c.layout, sku.model), monogram: (c.monogram || !!design.initialsOnly) && !design.logo }, sku.print_area_spec, technique, sku.surface);
   return { name, rationale, design: d, score: preflight(d, sku.print_area_spec, technique, sku.surface).score };
 });

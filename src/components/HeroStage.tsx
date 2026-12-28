@@ -5,7 +5,6 @@ import type { Content } from "@/lib/content";
 import { PACKAGES } from "@/lib/packages";
 import { heroDesign } from "@/lib/packstage";
 import { FEATURED } from "@/lib/pricing";
-import { adapt } from "@/lib/preflight";
 import { SEGMENTS, rupiah, tanggal, type Segment } from "@/lib/types";
 import { DotField, type Motif } from "./DotField";
 import { PackStage } from "./PackStage";
@@ -34,7 +33,7 @@ export function HeroStage({ targetDate, copy, initial = "WEDDING", autoplay = fa
   const packed = tier ? tier.tier === FEATURED : picked === FEATURED;
   const [lead, setLead] = useState<string | null>(null);
   const item = tier?.items.find((i) => i.sku.code === lead) ?? (packed ? undefined : tier?.items[0]);
-  const shown = !packed && item && { ...item, design: adapt(heroDesign(segment, copy[segment]), item.sku.print_area_spec, item.technique, item.sku.surface) };
+  const shown = !packed && item && { ...item, design: heroDesign(segment, item.sku.print_area_spec, item.technique, item.sku.surface) };
   const [playing, setPlaying] = useState(autoplay), [held, setHeld] = useState(false), [seen, setSeen] = useState(true);
   const [ready, setReady] = useState<Segment | null>(null), [dir, setDir] = useState<1 | -1>(1);
   const root = useRef<HTMLElement>(null);
@@ -66,7 +65,7 @@ export function HeroStage({ targetDate, copy, initial = "WEDDING", autoplay = fa
       {children}
       <div className="relative grid flex-1 gap-6 px-5 pb-6 sm:px-10 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-end lg:px-14 lg:pb-12">
         <div ref={stage} onPointerDown={() => setPlaying(false)} className="lg:absolute lg:inset-y-0 lg:left-[36%] lg:right-[436px]">
-          {packed && <PackStage segment={segment} text={copy[segment]} items={tier?.items ?? null} failed={!!error} focus={lead} dir={dir} onReady={setReady} className="h-[46dvh] lg:h-full" />}
+          {packed && <PackStage segment={segment} items={tier?.items ?? null} failed={!!error} focus={lead} dir={dir} onReady={setReady} className="h-[46dvh] lg:h-full" />}
           {shown && <Viewer3D key="hero" sku={shown.sku} design={shown.design} technique={shown.technique} spin className="h-[46dvh] lg:h-full" />}
           <div onPointerDown={(e) => e.stopPropagation()} className="flex justify-center gap-1 lg:absolute lg:inset-x-0 lg:bottom-8" role="group" aria-label="Pilihan paket 3D">
             {SEGMENTS.map((s) => (

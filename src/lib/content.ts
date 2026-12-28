@@ -5,7 +5,7 @@ const t = (k: string, label: string, max = 80, help?: string): Field => ({ k, la
 const a = (k: string, label: string, max = 300): Field => ({ k, label, type: "area", min: 1, max });
 const img = (k: string, label: string): Field[] => [{ k, label, type: "image" }, { k: `${k}_alt`, label: `Keterangan ${label.toLowerCase()}`, type: "text", max: 160, help: "Dibacakan untuk tunanetra dan dipakai mesin pencari." }];
 const link = (k: string, label: string): Field => ({ k, label, type: "link", help: "Contoh: /catalog atau https://…" });
-const segment = (k: string, label: string): Field => ({ k, label, type: "group", of: [t("label", "Nama tab", 24), t("main", "Teks contoh di produk", 28), t("sub", "Baris kedua di produk", 32)] });
+const segment = (k: string, label: string): Field => ({ k, label, type: "group", of: [t("label", "Nama tab", 24)] });
 const segmentPage = (k: string, label: string): Field => ({ k, label, type: "group", of: [a("headline", "Judul besar di hero", 90), a("intro", "Kalimat di bawah judul besar"), t("title", "Judul bagian produk"), { k: "points", label: "Keunggulan", type: "list", item: "Poin", min: 1, max: 6, of: [t("title", "Judul"), a("text", "Penjelasan")] }] });
 /** Paling tinggi 50: biaya pembatalan tidak pernah melebihi DP yang sudah dibayar. */
 const fee = (k: string, label: string): Field => ({ k, label, type: "int", min: 0, max: 50 });
@@ -52,7 +52,7 @@ export const SECTIONS: Record<keyof typeof DEFAULTS, { title: string; about: str
 export const DEFAULTS = {
   hero: {
     quote: "“Every gift from a friend is a wish for your happiness”", author: "Richard Bach", text: "Tentukan budget, lihat souvenir yang pasti bisa diproduksi, lalu beri nama Anda langsung di model 3D.", button: "Rancang paket ini", budget: 30_000_000, qty: 200,
-    WEDDING: { label: "Pernikahan", main: "Raka & Nadia", sub: "25 . 01 . 2027" }, CORPORATE: { label: "Korporat", main: "Nama Brand", sub: "Annual Meeting" }, UMKM: { label: "UMKM", main: "Kopi Anda", sub: "@akunanda" },
+    WEDDING: { label: "Pernikahan" }, CORPORATE: { label: "Korporat" }, UMKM: { label: "UMKM" },
   },
   layout: { blocks: BLOCKS.map(([id]) => ({ id, show: true })) },
   about: {

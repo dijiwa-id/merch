@@ -77,7 +77,7 @@ export function DotField({ motif, tint, stage }: { motif: Motif; tint: string; s
         c.scale(1 / GAP, 1 / GAP); draw(c);
         return c.getImageData(0, 0, cols, rows).data;
       };
-      const field = (m: Motif) => layer((c) => (m === "melati" ? melati(c, w, h) : pattern(c, { pattern: m, ink: "#000000", layout: "center" }, { x: 0, y: 0, w, h }, 210, "#a8a8a8", false)));
+      const field = (m: Motif) => layer((c) => (m === "melati" ? melati(c, w, h) : pattern(c, { pattern: m, ink: "#000000", layout: "center" }, { x: -210, y: -210, w: w + 420, h: h + 420 }, 210, "#a8a8a8", false)));
       const a = field(now), b = field(before), logo = layer((c) => {
         if (!mark.naturalWidth) return;
         const d = Math.min(w * 0.9, h * 0.86, 760);

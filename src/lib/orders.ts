@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { suited } from "./concepts.ts";
 import { query, tx, type Tx } from "./db.ts";
 import { HttpError, date, design as parseDesign, int, oneOf, text, uuid } from "./http.ts";
 import { takeStock } from "./inventory.ts";
@@ -109,7 +110,7 @@ export async function createOrder(userId: string, n: NewOrder) {
 async function resolveDesign(raw: unknown): Promise<Design> {
   const { logoId, ...d } = parseDesign(raw);
   if (!logoId) return { ...d, logo: null };
-  const [f] = await query<NonNullable<Design["logo"]>>("SELECT id,width,height, EXISTS (SELECT 1 FROM ai_images WHERE file_id=files.id) AS ai FROM files WHERE id=$1 AND mime LIKE 'image/%'", [logoId]);
+  const [f] = await query<NonNullable<Design["logo"]>>("SELECT id,width,height, ai_images.file_id IS NOT NULL AS ai, technique FROM files LEFT JOIN ai_images ON file_id=files.id WHERE files.id=$1 AND mime LIKE 'image/%'", [logoId]);
   if (!f) throw new HttpError(400, "Logo tidak ditemukan. Unggah ulang.");
   return { ...d, logo: f };
 }
@@ -133,7 +134,7 @@ export async function patchOrder(id: string, userId: string, b: Record<string, a
         const sku = cat.skus.find((s) => s.code === p.sku);
         if (!sku) throw new HttpError(400, "Produk tidak ditemukan.");
         Object.assign(it, { sku: publicSku(sku), technique: sku.techniques[0]!.code, size: sku.sizes[0]!.label });
-        it.design = adapt(it.design, sku.print_area_spec, it.technique, sku.surface);
+        it.design = adapt({ ...it.design, layout: suited(it.design.layout, sku.model) }, sku.print_area_spec, it.technique, sku.surface);
       }
       if (p.technique !== undefined) it.technique = oneOf(p.technique, it.sku.techniques, "Teknik");
       if (p.size !== undefined) it.size = oneOf(p.size, it.sku.sizes, "Ukuran");

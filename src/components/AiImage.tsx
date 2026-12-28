@@ -3,15 +3,16 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, message } from "@/lib/api";
 import { IMAGE_MODELS, PACKS, type AiImage, type ImageModel, type Pack } from "@/lib/credits";
-import { rupiah, type Design } from "@/lib/types";
+import { ruleNote } from "@/lib/production";
+import { rupiah, type Design, type Technique } from "@/lib/types";
 import { Notice } from "./ui";
 
 type Props = {
-  orderId: string; itemId: string; credits: number; paid: boolean; models: ImageModel[]; images: AiImage[];
+  orderId: string; itemId: string; technique: Technique; credits: number; paid: boolean; models: ImageModel[]; images: AiImage[];
   applied?: string; onApply: (logo: Design["logo"]) => void; flush: () => Promise<void>;
 };
 
-export function AiImagePanel({ orderId, itemId, credits, paid, models, images, applied, onApply, flush }: Props) {
+export function AiImagePanel({ orderId, itemId, technique, credits, paid, models, images, applied, onApply, flush }: Props) {
   const router = useRouter();
   const [model, setModel] = useState<ImageModel>(models[0] ?? "gemini");
   const [prompt, setPrompt] = useState("");
@@ -38,7 +39,8 @@ export function AiImagePanel({ orderId, itemId, credits, paid, models, images, a
 
   return (
     <section className="space-y-3 py-5">
-      <div className="flex items-baseline justify-between"><h2 className="label">Gambar AI</h2><span className="font-mono text-xs font-semibold text-amber">{credits} kredit</span></div>
+      <div className="flex items-baseline justify-between"><h2 className="label">Studio AI dijiwa</h2><span className="font-mono text-xs font-semibold text-amber">{credits} kredit</span></div>
+      <p className="text-xs leading-relaxed text-ink-muted">Bebas berkreasi, tetap aman diproduksi. Hasilnya otomatis disesuaikan dengan standar {ruleNote(technique)}</p>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); draw(); }}>
         <div className="grid grid-cols-3 gap-2" role="group" aria-label="Model AI">
           {(Object.keys(IMAGE_MODELS) as ImageModel[]).map((m) => (
@@ -52,7 +54,7 @@ export function AiImagePanel({ orderId, itemId, credits, paid, models, images, a
           <textarea className="field" rows={3} required minLength={5} maxLength={300} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Contoh: sepasang burung merak dengan bunga melati" /></label>
         {models.length === 0 && <Notice tone="warn">Belum ada model aktif. Isi kunci API di berkas .env lalu jalankan ulang server.</Notice>}
         <button className="btn w-full" disabled={!!busy || !enough || !models.length}>{busy === "draw" ? "Menggambar…" : `Buat gambar (${cost} kredit)`}</button>
-        <p className="text-xs text-ink-soft" role="status">{busy === "draw" ? "Biasanya selesai dalam 2 menit. Anda tetap bisa mengubah desain." : "Deskripsi dikirim ke penyedia AI. Nama dan tanggal tetap memakai teks Anda."}</p>
+        <p className="text-xs text-ink-soft" role="status">{busy === "draw" ? "Biasanya selesai dalam 2 menit. Anda tetap bisa mengubah desain." : "Jangan meminta logo merek lain, tokoh berhak cipta, atau tulisan. Deskripsi dikirim ke penyedia AI; nama dan tanggal tetap memakai teks Anda."}</p>
       </form>
       {note && <Notice tone={note.tone}>{note.text}</Notice>}
       {images.length > 0 && (

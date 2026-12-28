@@ -41,6 +41,7 @@ docker compose ps          # app harus "healthy"
 npm test                                   # tipe, harga, tata letak, preflight, pembayaran (TEST_DATABASE_URL=... untuk PostgreSQL)
 ADMIN_PASSWORD=... OPS_PASSWORD=... node scripts/e2e.mjs      # siklus pesanan penuh terhadap `npm run dev`; membuat data uji
 ADMIN_PASSWORD=... node scripts/pages.mjs                     # buka semua halaman di browser, lebar dan HP: galat, tautan mati, gambar rusak
+node scripts/proof.mjs http://localhost:3000                     # piksel desain semua produk: teks, motif, dan inisial tidak terpotong atau bertumpuk
 ```
 
 ## Yang perlu diketahui

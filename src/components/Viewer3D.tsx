@@ -41,7 +41,7 @@ export function Viewer3D({ sku, design, technique, view = "hero", spin = false, 
     if (!alive) return;
     let stale = false;
     (async () => {
-      const logo = await Promise.all([loadLogo(design).catch(() => null), loadFonts()]).then(([l]) => l);
+      const logo = await Promise.all([loadLogo(design).catch(() => null), loadFonts(design)]).then(([l]) => l);
       if (stale || !viewer.current) return;
       const area = sku.print_area_spec;
       art.current ??= document.createElement("canvas");

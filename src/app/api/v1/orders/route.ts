@@ -1,4 +1,4 @@
-import { LIBRARY } from "@/lib/concepts";
+import { LIBRARY, suited } from "@/lib/concepts";
 import { HttpError, body, brief, oneOf, route, text } from "@/lib/http";
 import { catalog, createOrder } from "@/lib/orders";
 import { adapt } from "@/lib/preflight";
@@ -19,7 +19,7 @@ export const POST = route(async (req: Request) => {
     if (!sku) throw new HttpError(400, "Produk tidak ditemukan.");
     const technique = sku.techniques[0]!.code;
     const design: Design = { ...concept, main, sub, mood, qr: "", logo: null };
-    return { sku, technique, size: sku.sizes[0]!.label, design: adapt(design, sku.print_area_spec, technique, sku.surface) };
+    return { sku, technique, size: sku.sizes[0]!.label, design: adapt({ ...design, layout: suited(design.layout, sku.model) }, sku.print_area_spec, technique, sku.surface) };
   });
   const user = await getUser();
   if (!user?.profile || (base.segment === "CORPORATE" && !user.profile.company)) throw new HttpError(400, "Lengkapi data diri di langkah pertama, atau masuk ke akun Anda.");

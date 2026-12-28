@@ -7,7 +7,7 @@ import { STATEMENTS, type Content } from "@/lib/content";
 import { printFile } from "@/lib/artwork";
 import { PASS_SCORE } from "@/lib/preflight";
 import type { OrderView } from "@/lib/orders";
-import { TECHNIQUE_LABEL, rupiah, tanggal, type Profile } from "@/lib/types";
+import { FONT_LABEL, TECHNIQUE_LABEL, printed, rupiah, tanggal, type Profile } from "@/lib/types";
 import { ArtPreview } from "./ArtPreview";
 import { Consent } from "./Consent";
 import { Viewer3D, type ViewerHandle } from "./Viewer3D";
@@ -50,11 +50,11 @@ export function ProofForm({ view, contact, terms, version }: { view: OrderView; 
           const a = i.sku.print_area_spec, c = checks[n]!;
           return (
             <article key={i.id} className="card grid gap-5 p-5 md:grid-cols-2">
-              <Viewer3D ref={(h) => { handles.current[i.id] = h; }} onReady={(ok) => setReady((r) => ({ ...r, [i.id]: ok }))} sku={i.sku} design={i.design} technique={i.technique} className="h-72 rounded-2xl bg-linear-to-b from-sand-100 to-sand-200 md:h-full md:min-h-80" />
+              <Viewer3D ref={(h) => { handles.current[i.id] = h; }} onReady={(ok) => setReady((r) => ({ ...r, [i.id]: ok }))} sku={i.sku} design={i.design} technique={i.technique} className="aspect-square w-full self-start rounded-2xl bg-linear-to-b from-sand-100 to-sand-200" />
               <div>
                 <div className="flex items-start justify-between gap-3"><h2 className="font-serif text-2xl font-semibold leading-tight">{i.sku.name}</h2><span className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${c.score >= PASS_SCORE ? "bg-ok-soft text-ok" : "bg-amber-soft text-amber"}`}>{c.score >= PASS_SCORE ? "Siap Cetak" : "Perlu Penyesuaian"}</span></div>
                 <div className="my-4 grid place-items-center rounded-2xl bg-sand-100 p-4"><ArtPreview sku={i.sku} design={i.design} technique={i.technique} guides className="max-h-60 w-full max-w-72 shadow-md" /></div>
-                <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm"><dt className="text-ink-muted">Teks</dt><dd className="font-semibold">{i.design.main || "Tanpa teks"}</dd>{i.design.sub && <><dt className="text-ink-muted">Baris kedua</dt><dd className="font-semibold">{i.design.sub}</dd></>}{i.design.qr && <><dt className="text-ink-muted">QR</dt><dd className="break-all">{i.design.qr}</dd></>}<dt className="text-ink-muted">Teknik</dt><dd>{TECHNIQUE_LABEL[i.technique]}, {i.size}</dd><dt className="text-ink-muted">Area cetak</dt><dd>{a.width_mm} × {a.height_mm} mm, bleed {a.bleed_mm} mm</dd></dl>
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm"><dt className="text-ink-muted">Teks</dt><dd className="font-semibold">{printed(i.design).map((s) => <span key={s} className="block">{s}</span>)}{!printed(i.design).length && "Tanpa teks"}</dd><dt className="text-ink-muted">Huruf</dt><dd>{FONT_LABEL[i.design.font]}</dd>{i.design.qr && <><dt className="text-ink-muted">QR</dt><dd className="break-all">{i.design.qr}</dd></>}<dt className="text-ink-muted">Teknik</dt><dd>{TECHNIQUE_LABEL[i.technique]}, {i.size}</dd><dt className="text-ink-muted">Area cetak</dt><dd>{a.width_mm} × {a.height_mm} mm, bleed {a.bleed_mm} mm</dd></dl>
                 {c.flags.length > 0 && <ul className="mt-3 space-y-2">{c.flags.map((f) => <li key={f.message}><Notice tone={f.level === "error" ? "bad" : "warn"}>{f.message}</Notice></li>)}</ul>}
               </div>
             </article>
@@ -79,7 +79,7 @@ export function ProofForm({ view, contact, terms, version }: { view: OrderView; 
           {STATEMENTS.map((s) => <Consent key={s.name} name={s.name}>{s.text}</Consent>)}
           <p className="text-xs text-ink-muted">Centang Anda dicatat bersama nama akun, waktu, dan versi ketentuan sebagai tanda tangan elektronik.</p>
         </fieldset>
-        {new Set(order.items.map((i) => `${i.design.main}|${i.design.sub}`)).size > 1 && <Notice tone="warn">Teks tidak sama di semua produk: {order.items.map((i) => `${i.sku.name} “${[i.design.main, i.design.sub].filter(Boolean).join(", ")}”`).join("; ")}. Pastikan ini memang disengaja.</Notice>}
+        {new Set(order.items.map((i) => printed(i.design).join("|"))).size > 1 && <Notice tone="warn">Teks tidak sama di semua produk: {order.items.map((i) => `${i.sku.name} “${printed(i.design).join(", ")}”`).join("; ")}. Pastikan ini memang disengaja.</Notice>}
         {low && <Notice tone="warn">Ada desain yang perlu penyesuaian. Proof tetap bisa dikunci, tetapi tim kami akan memeriksanya manual dulu.</Notice>}
         {blocked && <Notice>Total atau tanggal belum sesuai. Kembali ke Studio untuk memperbaikinya.</Notice>}
         {error && <Notice>{error}</Notice>}

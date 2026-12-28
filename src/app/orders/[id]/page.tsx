@@ -10,7 +10,7 @@ import { approvalOf, eventsOf, getOrder, proofsOf } from "@/lib/orders";
 import { syncPayments, type Payment } from "@/lib/payments";
 import { getUser } from "@/lib/session";
 import { testimonialOf } from "@/lib/testimonials";
-import { STATUSES, STATUS_LABEL, TECHNIQUE_LABEL, isEditable, rupiah, tanggal, thumbOf } from "@/lib/types";
+import { STATUSES, STATUS_LABEL, TECHNIQUE_LABEL, isEditable, printed, rupiah, tanggal, thumbOf } from "@/lib/types";
 
 export const metadata = { title: "Detail pesanan", robots: { index: false } };
 const PUBLIC_STEPS = STATUSES.slice(2);
@@ -43,7 +43,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                   <div>
                     <h2 className="font-serif text-2xl font-semibold">{i.sku.name}</h2>
                     {p && <div className="my-4 rounded-2xl p-3" style={{ background: i.technique === "LASER_ENGRAVE" || i.technique === "EMBOSS" ? "#fff" : (i.sku.surface ?? i.design.productColor) }}><img src={p.print_file_url} alt="Artwork siap cetak" className="mx-auto max-h-64 max-w-full" /></div>}
-                    <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-1.5 text-sm"><dt className="text-ink-muted">Teks</dt><dd className="font-semibold">{[i.design.main, i.design.sub].filter(Boolean).join(", ")}</dd>{i.design.qr && <><dt className="text-ink-muted">QR</dt><dd className="break-all">{i.design.qr}</dd></>}<dt className="text-ink-muted">Teknik</dt><dd>{TECHNIQUE_LABEL[i.technique]}, {i.size}</dd><dt className="text-ink-muted">Area cetak</dt><dd>{a.width_mm} × {a.height_mm} mm + bleed {a.bleed_mm} mm, {a.min_dpi} DPI</dd></dl>
+                    <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-1.5 text-sm"><dt className="text-ink-muted">Teks</dt><dd className="font-semibold">{printed(i.design).join(", ") || "Tanpa teks"}</dd>{i.design.qr && <><dt className="text-ink-muted">QR</dt><dd className="break-all">{i.design.qr}</dd></>}<dt className="text-ink-muted">Teknik</dt><dd>{TECHNIQUE_LABEL[i.technique]}, {i.size}</dd><dt className="text-ink-muted">Area cetak</dt><dd>{a.width_mm} × {a.height_mm} mm + bleed {a.bleed_mm} mm, {a.min_dpi} DPI</dd></dl>
                     {p && <a href={p.print_file_url} download={`${o.order_number}-${i.sku.code}.png`} className="mt-4 inline-block text-sm font-semibold text-amber underline underline-offset-4">Unduh artwork PNG</a>}
                   </div>
                 </div>
