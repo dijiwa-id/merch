@@ -1,3 +1,4 @@
+import type { Vat } from "./tax.ts";
 export const SEGMENTS = ["WEDDING", "CORPORATE", "UMKM"] as const;
 export type Segment = (typeof SEGMENTS)[number];
 
@@ -17,13 +18,13 @@ export type Sku = {
   sizes: { label: string; hpp: number }[];
   segments: Record<Segment, number>;
   surface: string | null; tintable: boolean;
-  moq: number; base_hpp: number; margin_pct: number; reject_buffer_pct: number;
+  moq: number; /** Harga dasar dari vendor atau biaya sendiri. */ base_hpp: number; margin_pct: number; /** 0 = dihitung dari margin. */ publish_price: number; vendor: string; /** Rata-rata harga beli stok yang ada. */ avg_cost: number | null; reject_buffer_pct: number;
   print_area_spec: PrintArea; lead_time_days: number; is_active: boolean;
   /** Kode berkas model 3D. */ model: string; /** Alamat GLB unggahan; null = model bawaan. */ model_file: string | null; image: string | null;
   /** null = tidak dilacak. */ stock: number | null; min_stock: number;
 };
 /** SKU tanpa angka biaya: satu-satunya bentuk yang boleh sampai ke browser pelanggan. */
-export type PublicSku = Omit<Sku, "base_hpp" | "margin_pct" | "reject_buffer_pct" | "stock" | "min_stock" | "techniques" | "sizes"> & {
+export type PublicSku = Omit<Sku, "base_hpp" | "margin_pct" | "publish_price" | "vendor" | "avg_cost" | "reject_buffer_pct" | "stock" | "min_stock" | "techniques" | "sizes"> & {
   techniques: Technique[]; sizes: string[]; soldOut: boolean;
 };
 export const thumbOf = (s: Pick<Sku, "model" | "image">) => s.image ?? `/thumbs/${s.model}.webp`;
@@ -83,12 +84,12 @@ export type Preflight = { score: number; flags: Flag[] };
 
 export type OrderItem = { id: string; sku: PublicSku; technique: Technique; size: string; design: Design };
 export type Order = {
-  id: string; order_number: string; user_id: string; segment: Segment; target_date: string; total_budget: number; total_price: number;
+  id: string; order_number: string; user_id: string; segment: Segment; target_date: string; total_budget: number; /** Termasuk PPN. */ total_price: number; ppn: number; /** Tarif yang dibekukan saat proof dikunci. */ tax: Vat | null;
   qty: number; packaging: string; status: Status; rev: number; tracking_number: string | null; created_at: string;
   items: OrderItem[];
 };
 
-export const rupiah = (n: number) => "Rp " + Math.round(n).toLocaleString("id-ID");
+export const rupiah = (n: number) => "Rp " + (Math.round(n) || 0).toLocaleString("id-ID");
 export const tanggal = (iso: string) =>
   new Date(iso.length === 10 ? iso + "T00:00:00Z" : iso).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric", timeZone: iso.length === 10 ? "UTC" : "Asia/Jakarta" });
 export const waktu = (iso: string) => `${tanggal(iso)}, ${new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" })} WIB`;

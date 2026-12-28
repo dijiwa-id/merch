@@ -6,7 +6,7 @@ import { STATEMENTS } from "@/lib/content";
 import { isUuid } from "@/lib/http";
 import { approvalOf, catalog, getOrder, proofsOf } from "@/lib/orders";
 import { PASS_SCORE } from "@/lib/preflight";
-import { getUser } from "@/lib/session";
+import { getUser, opsRole } from "@/lib/session";
 import { CREST_LABEL, FONT_LABEL, PATTERN_LABEL, TECHNIQUE_LABEL, printed, rupiah, tanggal, waktu } from "@/lib/types";
 
 type Props = { params: Promise<{ id: string }> };
@@ -24,7 +24,7 @@ export default async function ProofSheet({ params }: Props) {
   const o = (await load(id)) ?? notFound();
   const [proofs, approval, user, { packagings }, { documents: company }] = await Promise.all([proofsOf(id), approvalOf(id), getUser(), catalog(), getContent()]);
   if (!proofs.length) notFound();
-  const at = new Date(proofs[0]!.created_at).toISOString(), owner = user?.id === o.user_id, 
+  const at = new Date(proofs[0]!.created_at).toISOString(), owner = user?.id === o.user_id || !!(await opsRole()),
     // Ketentuan panjang dari CMS tidak muat bersama persetujuan di satu lembar A4.
     long = JSON.stringify(approval.terms?.items ?? []).length > 2400, pages = o.items.length + (long ? 2 : 1);
   const sheet = (n: number) => ({ title: "Final Proof", number: o.order_number, company, page: [n, pages] as [number, number] });
@@ -68,7 +68,7 @@ export default async function ProofSheet({ params }: Props) {
       })}
       <Sheet {...sheet(o.items.length + 1)}>
         <h2 className="font-serif text-2xl font-semibold">Ringkasan dan persetujuan</h2>
-        <Facts className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4 sm:[&>:nth-child(7)]:col-span-2" rows={[["Isi paket", o.items.map((i) => i.sku.name).join(", ")], ["Kemasan", packagings.find((p) => p.code === o.packaging)?.name], ["Jumlah", `${o.qty.toLocaleString("id-ID")} paket`], ["Total pesanan", rupiah(o.total_price)], ...(owner ? [["Penerima", approval.name], ["WhatsApp", approval.phone], ["Alamat pengiriman", approval.address]] as [string, string][] : [])]} />
+        <Facts className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4 sm:[&>:nth-child(7)]:col-span-2" rows={[["Isi paket", o.items.map((i) => i.sku.name).join(", ")], ["Kemasan", packagings.find((p) => p.code === o.packaging)?.name], ["Jumlah", `${o.qty.toLocaleString("id-ID")} paket`], ["Total pesanan", rupiah(o.total_price) + (o.ppn ? `, termasuk PPN ${rupiah(o.ppn)}` : "")], ...(owner ? [["Penerima", approval.name], ["WhatsApp", approval.phone], ["Alamat pengiriman", approval.address]] as [string, string][] : [])]} />
         {!long && termsList}
         {agreement}
       </Sheet>

@@ -15,6 +15,7 @@ process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), "djw-"));
 process.on("exit", () => rmSync(process.env.DATA_DIR!, { recursive: true, force: true }));
 
 const { query, tx } = await import("./db.ts");
+const { createBill } = await import("./bills.ts");
 const { adjustStock, copySku, saveSku, skuValues, stockMoves } = await import("./inventory.ts");
 const { catalog, createOrder, getOrder, move, orderView, publicSku, reorder } = await import("./orders.ts");
 const { getContent } = await import("./cms.ts");
@@ -47,15 +48,16 @@ test("stok berkurang sekali saat DP masuk, termasuk cadangan reject", async () =
   const [last] = await stockMoves(id);
   assert.deepEqual([last!.kind, last!.delta, last!.balance, last!.order_id], ["ORDER", left - 250, left, o]);
   await assert.rejects(order(id, 200), /Stok/);
-  assert.equal(publicSku(await fresh(id)).soldOut, true);
-  assert.ok(!("stock" in publicSku(await fresh(id))) && !("base_hpp" in publicSku(await fresh(id))));
+  const after = await fresh(id);
+  assert.equal(publicSku(after).soldOut, true);
+  assert.ok(!("stock" in publicSku(await fresh(id))) && ["base_hpp", "vendor", "avg_cost", "publish_price"].every((k) => !(k in publicSku(after))));
 });
 
 test("koreksi stok menolak angka yang mustahil", async () => {
   const id = await product();
-  await adjustStock(id, { kind: "IN", qty: 10 });
+  await adjustStock(id, { kind: "COUNT", qty: 10 });
   await assert.rejects(adjustStock(id, { kind: "OUT", qty: 11 }), /10 pcs/);
-  await assert.rejects(adjustStock(id, { kind: "IN", qty: -5 }));
+  await assert.rejects(createBill({ category: "STOCK", sku_id: id, vendor: "PT Uji", qty: -5, unit_cost: 1000 }));
   await assert.rejects(adjustStock(id, { kind: "ORDER", qty: 1 }));
   await Promise.all(Array.from({ length: 5 }, () => adjustStock(id, { kind: "OUT", qty: 2 })));
   assert.equal((await fresh(id)).stock, 0);

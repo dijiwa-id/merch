@@ -3,8 +3,8 @@ import { query, tx, type Tx } from "./db.ts";
 import { clean, type Field, type Values } from "./fields.ts";
 import { GLB_MIME } from "./glb.ts";
 import { HttpError, int, oneOf, text, uuid } from "./http.ts";
-import { MIN_MARGIN, unitsToProduce } from "./pricing.ts";
-import { TECHNIQUES, TECHNIQUE_LABEL, type Sku } from "./types.ts";
+import { MIN_MARGIN, marginOf, quote, unitsToProduce, volumeCut } from "./pricing.ts";
+import { TECHNIQUES, TECHNIQUE_LABEL, rupiah, type Sku } from "./types.ts";
 
 const FIT: [string, string][] = [["0", "Tidak ditawarkan"], ["1", "Kurang cocok"], ["2", "Cocok"], ["3", "Sangat cocok"]];
 const HPP = { type: "int", min: 0, max: 100_000_000 } as const;
@@ -18,8 +18,10 @@ export const SKU_FIELDS: Field[] = [
   { k: "tintable", label: "Pelanggan bisa memilih warna produk", type: "flag" },
   { k: "moq", label: "Minimal pesan (pcs)", type: "int", min: 1, max: 10_000 },
   { k: "lead_time_days", label: "Lama produksi (hari)", type: "int", min: 0, max: 180, help: "Di luar antrean mesin dan 2 hari pengiriman." },
-  { k: "base_hpp", label: "HPP dasar (Rp per pcs)", ...HPP },
-  { k: "margin_pct", label: "Margin (%)", type: "int", min: MIN_MARGIN, max: 89, help: `Minimal ${MIN_MARGIN}%, turun otomatis untuk pesanan besar.` },
+  { k: "vendor", label: "Vendor", type: "text", max: 80, help: "Pihak ketiga yang memasok barang ini. Kosongkan kalau dibuat sendiri." },
+  { k: "base_hpp", label: "Harga dasar (Rp per pcs)", ...HPP, help: "Harga beli dari vendor, atau biaya bahan kalau dibuat sendiri. Belum termasuk cetak." },
+  { k: "publish_price", label: "Harga publish (Rp per pcs)", type: "int", min: 0, max: 100_000_000, help: `Harga ke pelanggan untuk pilihan bawaan pada jumlah minimal, tanpa kemasan dan sebelum PPN. Isi 0 supaya dihitung dari margin. Kalau harga dasar naik sampai margin di bawah ${MIN_MARGIN}%, harga ikut naik otomatis.` },
+  { k: "margin_pct", label: "Margin (%)", type: "int", min: MIN_MARGIN, max: 89, help: `Dipakai kalau harga publish 0. Minimal ${MIN_MARGIN}%, turun otomatis untuk pesanan besar.` },
   { k: "reject_buffer_pct", label: "Buffer reject (%)", type: "int", min: 0, max: 20, help: "Dibuat lebih untuk mengganti barang cacat." },
   { k: "min_stock", label: "Batas stok menipis (pcs)", type: "int", min: 0, max: 1_000_000 },
   { k: "techniques", label: "Teknik cetak", type: "list", item: "Teknik", min: 1, max: TECHNIQUES.length, help: "Yang pertama menjadi pilihan bawaan.", of: [
@@ -45,9 +47,13 @@ function parse(raw: unknown) {
   if (twice(v.techniques.map((t: Values) => t.code))) throw new HttpError(400, "Teknik cetak tidak boleh dobel.");
   if (twice(v.sizes.map((s: Values) => s.label.toLowerCase()))) throw new HttpError(400, "Nama ukuran tidak boleh dobel.");
   if (v.base_hpp + Math.min(...v.techniques.map((t: Values) => t.hpp)) + Math.min(...v.sizes.map((s: Values) => s.hpp)) <= 0) throw new HttpError(400, "Total HPP untuk ukuran termurah harus di atas Rp 0.");
+  if (v.publish_price && marginOf(v as Sku) - volumeCut(v.moq) < MIN_MARGIN - 1e-6) {
+    const least = quote([{ sku: { ...v, publish_price: 0, margin_pct: 0 } as Sku, technique: v.techniques[0].code, size: v.sizes[0].label }], { code: "", name: "", hpp: 0 }, v.moq).perUnit;
+    throw new HttpError(400, `Harga publish terlalu rendah. Minimal ${rupiah(least)} supaya margin tetap ${MIN_MARGIN}%.`);
+  }
   const { focus_mm, ...area } = v.print_area_spec;
   if (((Math.max(area.width_mm, area.height_mm) + 2 * area.bleed_mm) / 25.4) * area.min_dpi > 12_000) throw new HttpError(400, "Berkas cetak terlalu besar. Turunkan DPI atau area cetak.");
-  return { ...v, segments: Object.fromEntries(Object.entries(v.segments).map(([k, n]) => [k, Number(n)])), print_area_spec: focus_mm ? { ...area, focus_mm } : area } as unknown as Omit<Sku, "id" | "code" | "model" | "stock">;
+  return { ...v, segments: Object.fromEntries(Object.entries(v.segments).map(([k, n]) => [k, Number(n)])), print_area_spec: focus_mm ? { ...area, focus_mm } : area } as unknown as Omit<Sku, "id" | "code" | "model" | "stock" | "avg_cost">;
 }
 /** Berkasnya harus benar-benar model yang sudah lolos pemeriksaan saat diunggah. */
 async function checkModel(url: string | null) {
@@ -89,22 +95,31 @@ export async function copySku(from: string, code: unknown, raw: unknown) {
   return row;
 }
 
-export type StockMove = { id: number; delta: number; balance: number; kind: string; note: string; order_id: string | null; order_number: string | null; created_at: Date };
+export type StockMove = { id: number; delta: number; balance: number; unit_cost: number; kind: string; note: string; order_id: string | null; order_number: string | null; created_at: Date };
 export const stockMoves = (id: string) => query<StockMove>("SELECT m.*, o.order_number FROM stock_moves m LEFT JOIN orders o ON o.id=m.order_id WHERE m.sku_id=$1 ORDER BY m.id DESC LIMIT 30", [id]);
 
-const change = async (t: Tx, id: string, delta: number, kind: string, note: string, orderId: string | null = null) => {
-  const [r] = await t.query<{ stock: number }>("UPDATE skus SET stock=COALESCE(stock,0)+$2 WHERE id=$1 RETURNING stock", [id, delta]);
-  await t.query("INSERT INTO stock_moves (sku_id,delta,balance,kind,note,order_id) VALUES ($1,$2,$3,$4,$5,$6)", [id, delta, r!.stock, kind, note, orderId]);
-};
+const cents = (n: number) => Math.round(n * 100) / 100;
+/** Satu-satunya jalur perubahan stok. Nilai persediaan memakai rata-rata bergerak; `cost` = harga beli per pcs untuk barang masuk. */
+export async function changeStock(t: Tx, id: string, delta: number, kind: string, note: string, o: { orderId?: string; billId?: string; cost?: number } = {}) {
+  const [s] = (await t.query<Pick<Sku, "stock" | "avg_cost" | "base_hpp">>("SELECT stock, avg_cost, base_hpp FROM skus WHERE id=$1 FOR UPDATE", [id])) as [Sku];
+  const have = s.stock ?? 0, now = have + delta, old = s.stock === null ? s.base_hpp : (s.avg_cost ?? s.base_hpp);
+  const avg = o.cost === undefined ? old : have > 0 ? cents((have * old + delta * o.cost) / now) : o.cost;
+  await t.query("UPDATE skus SET stock=$2, avg_cost=$3 WHERE id=$1", [id, now, avg]);
+  await t.query("INSERT INTO stock_moves (sku_id,delta,balance,kind,note,order_id,bill_id,unit_cost,value) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)", [id, delta, now, kind, note, o.orderId ?? null, o.billId ?? null, o.cost ?? old, cents(cents(now * avg) - cents(have * old))]);
+}
+/** Barang masuk dicatat sebagai pembelian di bills.ts, supaya harga beli dan vendornya ikut tersimpan. */
 export async function adjustStock(id: string, b: Values) {
-  const kind = oneOf(b.kind, ["IN", "OUT", "COUNT", "OFF"], "Jenis perubahan");
+  const kind = oneOf(b.kind, ["OUT", "COUNT", "OFF"], "Jenis perubahan");
   await tx(async (t) => {
     const [s] = await t.query<{ stock: number | null }>("SELECT stock FROM skus WHERE id=$1 FOR UPDATE", [uuid(id)]);
     if (!s) throw new HttpError(404, "Produk tidak ditemukan.");
-    if (kind === "OFF") return t.query("UPDATE skus SET stock=NULL WHERE id=$1", [id]);
+    if (kind === "OFF") {
+      if (s.stock) await changeStock(t, id, -s.stock, "OFF", "Berhenti dilacak");
+      return t.query("UPDATE skus SET stock=NULL WHERE id=$1", [id]);
+    }
     const n = int(b.qty, kind === "COUNT" ? 0 : 1, 1_000_000, "Jumlah"), have = s.stock ?? 0;
     if (kind === "OUT" && n > have) throw new HttpError(409, `Stok hanya ${have} pcs.`);
-    return change(t, id, kind === "IN" ? n : kind === "OUT" ? -n : n - have, kind, text(b.note ?? "", 200, "Catatan"));
+    return changeStock(t, id, kind === "OUT" ? -n : n - have, s.stock === null ? "OPEN" : kind, text(b.note ?? "", 200, "Catatan"));
   });
 }
 
@@ -112,5 +127,5 @@ export async function adjustStock(id: string, b: Values) {
 export async function takeStock(t: Tx, orderId: string) {
   const rows = await t.query<Sku & { qty: number; order_number: string }>(
     "SELECT s.*, o.qty, o.order_number FROM order_items i JOIN orders o ON o.id=i.order_id JOIN skus s ON s.id=i.sku_id WHERE o.id=$1 AND s.stock IS NOT NULL ORDER BY s.id FOR UPDATE OF s", [orderId]);
-  for (const s of rows) await change(t, s.id, -unitsToProduce(s, s.qty), "ORDER", "", orderId);
+  for (const s of rows) await changeStock(t, s.id, -unitsToProduce(s, s.qty), "ORDER", "", { orderId });
 }

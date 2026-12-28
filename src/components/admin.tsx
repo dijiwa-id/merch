@@ -110,9 +110,9 @@ export function SkuForm({ sku, fields, initial, copy }: { sku: Sku; fields: Fiel
           })}>{photo || "Jadikan foto produk"}</button>
           <p className="text-xs text-ink-soft">Setelah mengganti model, buat juga foto produknya supaya katalog ikut berubah, lalu simpan.</p>
         </section>
-        <section className="card p-5"><h2 className="font-serif text-2xl font-semibold">Harga jual</h2><p className="mt-1 text-xs text-ink-soft">Teknik dan ukuran bawaan, belum termasuk kemasan.</p>
-          <table className="mt-3 w-full text-sm"><thead><tr className="text-left text-xs text-ink-muted"><th className="py-2 font-semibold">Jumlah</th><th className="py-2 text-right font-semibold">Per pcs</th><th className="py-2 text-right font-semibold">Margin</th></tr></thead>
-            <tbody className="divide-y divide-sand-200">{prices.map((p) => <tr key={p!.qty}><td className="py-2">{p!.qty} pcs{!inStock(live, p!.qty) && <span className="block text-xs text-bad">stok kurang</span>}</td><td className="py-2 text-right font-mono">{rupiah(p!.perUnit)}</td><td className="py-2 text-right font-mono">{p!.marginPct.toFixed(1)}%</td></tr>)}</tbody></table></section>
+        <section className="card p-5"><h2 className="font-serif text-2xl font-semibold">Harga publish</h2><p className="mt-1 text-xs text-ink-soft">Teknik dan ukuran bawaan, belum termasuk kemasan.</p>
+          <table className="mt-3 w-full text-sm"><thead><tr className="text-left text-xs text-ink-muted"><th className="py-2 font-semibold">Jumlah</th><th className="py-2 text-right font-semibold">Biaya</th><th className="py-2 text-right font-semibold">Publish</th><th className="py-2 text-right font-semibold">Margin</th></tr></thead>
+            <tbody className="divide-y divide-sand-200">{prices.map((p) => <tr key={p!.qty}><td className="py-2">{p!.qty} pcs{!inStock(live, p!.qty) && <span className="block text-xs text-bad">stok kurang</span>}</td><td className="py-2 text-right font-mono">{rupiah(p!.cost / p!.qty)}</td><td className="py-2 text-right font-mono font-semibold">{rupiah(p!.perUnit)}</td><td className="py-2 text-right font-mono">{p!.marginPct.toFixed(1)}%</td></tr>)}</tbody></table></section>
       </div>
     </form>
   );
@@ -121,7 +121,7 @@ export function SkuForm({ sku, fields, initial, copy }: { sku: Sku; fields: Fiel
 export function StockForm({ id, stock }: { id: string; stock: number | null }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [kind, setKind] = useState(stock === null ? "COUNT" : "IN");
+  const [kind, setKind] = useState("COUNT");
   const router = useRouter();
   const send = async (b: object, form?: HTMLFormElement) => {
     setBusy(true); setError("");
@@ -131,7 +131,7 @@ export function StockForm({ id, stock }: { id: string; stock: number | null }) {
   return (
     <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); const d = new FormData(e.currentTarget); send({ kind, qty: +d.get("qty")!, note: d.get("note") }, e.currentTarget); }}>
       <div className="grid gap-3 sm:grid-cols-[1.4fr_1fr_2fr]">
-        <label className="block"><span className="label">Perubahan</span><select className="field" value={kind} onChange={(e) => setKind(e.target.value)}>{stock !== null && <><option value="IN">Barang masuk (+)</option><option value="OUT">Barang keluar (−)</option></>}<option value="COUNT">Hasil hitung fisik (=)</option></select></label>
+        <label className="block"><span className="label">Perubahan</span><select className="field" value={kind} onChange={(e) => setKind(e.target.value)}>{stock !== null && <><option value="OUT">Rusak, hilang, atau sampel (−)</option></>}<option value="COUNT">Hasil hitung fisik (=)</option></select></label>
         <label className="block"><span className="label">Jumlah (pcs)</span><input name="qty" type="number" step={1} min={kind === "COUNT" ? 0 : 1} max={1_000_000} required className="field font-mono" /></label>
         <label className="block"><span className="label">Catatan (opsional)</span><input name="note" maxLength={200} className="field" /></label>
       </div>

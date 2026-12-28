@@ -7,9 +7,10 @@ import { takeStock } from "./inventory.ts";
 import type { Legal } from "./legal.ts";
 import { PASS_SCORE, adapt, preflight } from "./preflight.ts";
 import { addDays, earliestDate, inStock, quote, today, unitsToProduce, type Capacity, type Line } from "./pricing.ts";
+import { getTax, savedTax } from "./taxes.ts";
 import { isEditable, type Design, type Order, type Packaging, type PublicSku, type Sku, type Status, type Technique } from "./types.ts";
 
-export const publicSku = ({ base_hpp: _b, margin_pct: _m, reject_buffer_pct: _r, stock: _s, min_stock: _n, techniques, sizes, ...s }: Sku): PublicSku =>
+export const publicSku = ({ base_hpp: _b, margin_pct: _m, publish_price: _p, vendor: _v, avg_cost: _a, reject_buffer_pct: _r, stock: _s, min_stock: _n, techniques, sizes, ...s }: Sku): PublicSku =>
   ({ ...s, soldOut: !inStock({ ...s, reject_buffer_pct: _r, stock: _s } as Sku, s.moq), techniques: techniques.map((t) => t.code), sizes: sizes.map((x) => x.label) });
 
 export async function catalog(t: Tx = { query }) {
@@ -21,11 +22,11 @@ export async function catalog(t: Tx = { query }) {
      LEFT JOIN orders o ON o.id=i.order_id AND o.status IN ('DP_PAID','PREFLIGHT','PRODUCTION')
      GROUP BY m.technique, m.daily_capacity`);
   const capacity: Capacity = Object.fromEntries(load.map((r) => [r.technique, { daily: r.daily_capacity, backlog: r.backlog }]));
-  return { skus, packagings, capacity };
+  return { skus, packagings, capacity, tax: await getTax(t) };
 }
 type Catalog = Awaited<ReturnType<typeof catalog>>;
 
-const ORDER = `SELECT o.id, o.order_number, o.user_id, o.segment, o.target_date, o.total_budget, o.total_price, o.qty, o.packaging, o.status, o.rev, o.tracking_number, o.created_at,
+const ORDER = `SELECT o.id, o.order_number, o.user_id, o.segment, o.target_date, o.total_budget, o.total_price, o.ppn, o.tax, o.qty, o.packaging, o.status, o.rev, o.tracking_number, o.created_at,
   (SELECT json_agg(json_build_object('id',i.id,'sku_id',i.sku_id,'technique',i.technique,'size',i.size,'design',i.design) ORDER BY i.position) FROM order_items i WHERE i.order_id=o.id) AS items
   FROM orders o`;
 
@@ -41,10 +42,11 @@ export async function getOrder(id: string, t: Tx = { query }, cat?: Catalog) {
   if (!row) throw new HttpError(404, "Pesanan tidak ditemukan.");
   return hydrate(row, (cat ?? (await catalog(t))).skus);
 }
-export async function listOrders(where: { userId: string } | { statuses: Status[] }) {
+export async function listOrders(where: { userId: string } | { statuses: Status[] } | { id: string }) {
   const { skus } = await catalog();
   const rows = "userId" in where
     ? await query(`${ORDER} WHERE o.user_id=$1 ORDER BY o.created_at DESC`, [where.userId])
+    : "id" in where ? await query(`${ORDER} WHERE o.id=$1`, [where.id])
     : await query(`${ORDER} WHERE o.status = ANY($1) ORDER BY o.target_date, o.created_at`, [where.statuses]);
   return rows.map((r) => hydrate(r, skus));
 }
@@ -60,12 +62,14 @@ const itemLines = (o: Order, cat: Catalog): Line[] => o.items.map((i) => {
   return { sku, technique: (sku.techniques.find((t) => t.code === i.technique) ?? sku.techniques[0]!).code, size: (sku.sizes.find((s) => s.label === i.size) ?? sku.sizes[0]!).label };
 });
 
+const costOf = (o: Order, cat: Catalog) => quote(itemLines(o, cat), cat.packagings.find((p) => p.code === o.packaging)!, o.qty).cost;
+
 function assess(o: Order, cat: Catalog) {
   const lines = itemLines(o, cat);
-  const q = quote(lines, cat.packagings.find((p) => p.code === o.packaging)!, o.qty);
-  const total = isEditable(o.status) ? q.total : o.total_price;
+  const q = quote(lines, cat.packagings.find((p) => p.code === o.packaging)!, o.qty, cat.tax);
+  const { total, ppn } = isEditable(o.status) ? q : { total: o.total_price, ppn: o.ppn };
   return {
-    total, perUnit: total / o.qty, earliest: earliestDate(lines, o.qty, cat.capacity),
+    total, ppn, perUnit: total / o.qty, earliest: earliestDate(lines, o.qty, cat.capacity),
     checks: o.items.map((i) => ({ itemId: i.id, ...preflight(i.design, i.sku.print_area_spec, i.technique, i.sku.surface) })),
   };
 }
@@ -93,7 +97,7 @@ export async function createOrder(userId: string, n: NewOrder) {
     const pack = cat.packagings.find((p) => p.code === n.packaging);
     if (!pack) throw new HttpError(400, "Kemasan tidak valid.");
     checkLines(n.items, n.qty);
-    const { total } = quote(n.items, pack, n.qty);
+    const { total } = quote(n.items, pack, n.qty, cat.tax);
     const [seq] = await t.query<{ n: string }>("SELECT nextval('order_seq') AS n");
     const id = randomUUID();
     const number = `DJW-${today().slice(0, 4)}-${String(seq!.n).padStart(4, "0")}`;
@@ -143,7 +147,7 @@ export async function patchOrder(id: string, userId: string, b: Record<string, a
     }
     const lines = itemLines(o, cat);
     checkLines(lines, o.qty);
-    const { total } = quote(lines, cat.packagings.find((p) => p.code === o.packaging)!, o.qty);
+    const { total } = quote(lines, cat.packagings.find((p) => p.code === o.packaging)!, o.qty, cat.tax);
     await t.query("UPDATE orders SET qty=$2,total_budget=$3,target_date=$4,packaging=$5,total_price=$6,status='DESIGNING',rev=rev+1 WHERE id=$1",
       [id, o.qty, o.total_budget, o.target_date, o.packaging, total]);
     if (row.status === "DRAFT") await t.query("INSERT INTO order_events (order_id,status) VALUES ($1,'DESIGNING')", [id]);
@@ -153,7 +157,7 @@ export async function patchOrder(id: string, userId: string, b: Record<string, a
 
 /** Salinan persetujuan pelanggan, disimpan utuh supaya tidak ikut berubah saat ketentuan diedit di CMS. */
 export type Agreed = { by: string; version: string; items: { title: string; text: string }[]; statements: string[]; /** Syarat & Ketentuan saat itu; kosong di pesanan lama. */ legal?: Legal };
-export type ProofInput = { rev: number; contact: { name: string; phone: string; address: string }; terms: Agreed; files: { itemId: string; mockup: string; print: string }[] };
+export type ProofInput = { rev: number; /** Total yang dilihat pelanggan. */ total: number; contact: { name: string; phone: string; address: string; npwp: string | null }; terms: Agreed; files: { itemId: string; mockup: string; print: string }[] };
 
 export async function lockProof(id: string, userId: string, p: ProofInput) {
   await tx(async (t) => {
@@ -162,7 +166,8 @@ export async function lockProof(id: string, userId: string, p: ProofInput) {
     if (row.rev !== p.rev) throw new HttpError(409, "Desain berubah sejak halaman ini dibuka. Muat ulang lalu periksa lagi.");
     const cat = await catalog(t);
     const o = await getOrder(id, t, cat);
-    const { total, earliest, checks } = assess(o, cat);
+    const { total, ppn, earliest, checks } = assess(o, cat);
+    if (p.total !== total) throw new HttpError(409, "Harga atau pajak berubah sejak halaman ini dibuka. Muat ulang lalu periksa totalnya lagi.");
     checkLines(itemLines(o, cat), o.qty);
     if (total > o.total_budget) throw new HttpError(409, "Total melebihi budget. Sesuaikan di Studio dulu.");
     if (earliest > o.target_date) throw new HttpError(409, `Antrean mesin sudah penuh untuk tanggal itu. Tanggal paling cepat ${earliest}.`, { earliest });
@@ -176,9 +181,17 @@ export async function lockProof(id: string, userId: string, p: ProofInput) {
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,TRUE,TRUE)`,
         [randomUUID(), id, it.id, JSON.stringify({ sku: it.sku.code, technique: it.technique, size: it.size, design: it.design }), `/api/v1/files/${f.mockup}`, `/api/v1/files/${f.print}`, c.score, JSON.stringify(c.flags)]);
     }
-    await t.query("UPDATE orders SET status='PROOF_LOCKED', total_price=$2, contact_name=$3, contact_phone=$4, shipping_address=$5, terms=$7, contact_email=(SELECT email FROM users WHERE id=$6), contact_company=(SELECT company FROM users WHERE id=$6) WHERE id=$1", [id, total, p.contact.name, p.contact.phone, p.contact.address, userId, JSON.stringify(p.terms)]);
+    await t.query("UPDATE orders SET status='PROOF_LOCKED', total_price=$2, total_cost=$8, ppn=$9, tax=$10, contact_npwp=$11, contact_name=$3, contact_phone=$4, shipping_address=$5, terms=$7, contact_email=(SELECT email FROM users WHERE id=$6), contact_company=(SELECT company FROM users WHERE id=$6) WHERE id=$1", [id, total, p.contact.name, p.contact.phone, p.contact.address, userId, JSON.stringify(p.terms), costOf(o, cat), ppn, (await savedTax(t)) && JSON.stringify(cat.tax), p.contact.npwp]);
     await t.query("INSERT INTO order_events (order_id,status) VALUES ($1,'PROOF_LOCKED')", [id]);
   });
+}
+
+/** Biaya standar untuk pesanan yang dikunci sebelum biaya mulai dibekukan, dihitung dari harga dasar sekarang. */
+export async function fillCosts() {
+  const rows = await query<{ id: string }>("SELECT id FROM orders WHERE total_cost IS NULL AND status NOT IN ('DRAFT','DESIGNING') AND EXISTS (SELECT 1 FROM order_items WHERE order_id=orders.id)");
+  if (!rows.length) return;
+  const cat = await catalog();
+  for (const { id } of rows) await query("UPDATE orders SET total_cost=$2 WHERE id=$1 AND total_cost IS NULL", [id, costOf(await getOrder(id, undefined, cat), cat)]);
 }
 
 export async function reorder(id: string, userId: string) {
@@ -186,7 +199,7 @@ export async function reorder(id: string, userId: string) {
   const src = await getOrder(id, undefined, cat);
   if (src.user_id !== userId) throw new HttpError(404, "Pesanan tidak ditemukan.");
   const lines = itemLines(src, cat);
-  const { total } = quote(lines, cat.packagings.find((p) => p.code === src.packaging)!, src.qty);
+  const { total } = quote(lines, cat.packagings.find((p) => p.code === src.packaging)!, src.qty, cat.tax);
   return createOrder(userId, {
     segment: src.segment, qty: src.qty, packaging: src.packaging, budget: Math.max(src.total_budget, total),
     targetDate: addDays(earliestDate(lines, src.qty, cat.capacity), 7),
@@ -224,16 +237,16 @@ export async function opsAdvance(id: string, b: { to: unknown; note?: unknown; t
 }
 
 /** Kontak dan persetujuan yang tersimpan saat proof dikunci, untuk dokumen PDF. */
-export const approvalOf = async (id: string) => (await query<{ name: string; phone: string; email: string | null; company: string | null; address: string; terms: Agreed | null }>("SELECT contact_name AS name, contact_phone AS phone, contact_email AS email, contact_company AS company, shipping_address AS address, terms FROM orders WHERE id=$1", [id]))[0]!;
+export const approvalOf = async (id: string) => (await query<{ name: string; phone: string; email: string | null; company: string | null; address: string; npwp: string | null; terms: Agreed | null }>("SELECT contact_name AS name, contact_phone AS phone, contact_email AS email, contact_company AS company, shipping_address AS address, contact_npwp AS npwp, terms FROM orders WHERE id=$1", [id]))[0]!;
 
 export type OpsOrder = Order & { contact_name: string; contact_phone: string; contact_email: string | null; contact_company: string | null; shipping_address: string; units: number[]; proofs: Proof[] };
 export type Proof = { item_id: string; mockup_url: string; print_file_url: string; qa_score: number; qa_flags: { level: string; message: string }[]; created_at: string };
 export const proofsOf = (orderId: string) => query<Proof>("SELECT item_id,mockup_url,print_file_url,qa_score,qa_flags,created_at FROM design_proofs WHERE order_id=$1 AND is_locked", [orderId]);
 
-export async function opsOrders(statuses: Status[]): Promise<OpsOrder[]> {
-  const orders = await listOrders({ statuses }), ids = orders.map((o) => o.id);
+export async function opsOrders(where: Status[] | { id: string }): Promise<OpsOrder[]> {
+  const orders = await listOrders(Array.isArray(where) ? { statuses: where } : where), ids = orders.map((o) => o.id);
   const [{ skus }, contacts, proofs] = await Promise.all([
-    catalog(), query("SELECT id,contact_name,contact_phone,contact_email,contact_company,shipping_address FROM orders WHERE id = ANY($1)", [ids]),
+    catalog(), query("SELECT o.id, COALESCE(contact_name,u.name,'Tamu') AS contact_name, COALESCE(contact_phone,u.phone) AS contact_phone, COALESCE(contact_email,u.email) AS contact_email, COALESCE(contact_company,u.company) AS contact_company, COALESCE(shipping_address,u.address) AS shipping_address FROM orders o JOIN users u ON u.id=o.user_id WHERE o.id = ANY($1)", [ids]),
     query<Proof & { order_id: string }>("SELECT order_id,item_id,mockup_url,print_file_url,qa_score,qa_flags,created_at FROM design_proofs WHERE order_id = ANY($1) AND is_locked", [ids])]);
   return orders.map((o) => ({ ...o, ...(contacts.find((c) => c.id === o.id) as any), units: o.items.map((i) => unitsToProduce(skus.find((s) => s.id === i.sku.id)!, o.qty)), proofs: proofs.filter((p) => p.order_id === o.id) }));
 }

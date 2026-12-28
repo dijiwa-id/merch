@@ -1,5 +1,5 @@
 import Link from "@/components/Link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { CopyLink, GoButton, TestimonialForm } from "@/components/actions";
 import { Badge, Notice, Shell } from "@/components/ui";
 import { getContent } from "@/lib/cms";
@@ -8,7 +8,7 @@ import { isUuid } from "@/lib/http";
 import { cancelCost } from "@/lib/legal";
 import { approvalOf, eventsOf, getOrder, proofsOf } from "@/lib/orders";
 import { syncPayments, type Payment } from "@/lib/payments";
-import { getUser } from "@/lib/session";
+import { getUser, opsRole } from "@/lib/session";
 import { testimonialOf } from "@/lib/testimonials";
 import { STATUSES, STATUS_LABEL, TECHNIQUE_LABEL, isEditable, printed, rupiah, tanggal, thumbOf } from "@/lib/types";
 
@@ -18,6 +18,8 @@ const PUBLIC_STEPS = STATUSES.slice(2);
 export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
+  // Halaman ini memakai menu pelanggan; tim punya halaman detailnya sendiri.
+  if (await opsRole()) redirect(`/ops/orders/${id}`);
   await syncPayments({ orderId: id });
   const o = await getOrder(id).catch(() => notFound());
   const [user, events, proofs, payments] = await Promise.all([getUser(), eventsOf(id), proofsOf(id), query<Payment>("SELECT * FROM payments WHERE order_id=$1 AND status='PAID' ORDER BY paid_at", [id])]);
@@ -55,7 +57,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
         <div className="space-y-5">
           <div className="card space-y-4 p-5">
-            {due ? <><p className="text-sm text-ink-muted">{due.label}</p><p className="font-serif text-4xl font-semibold">{rupiah(due.amount)}</p><p className="text-sm text-ink-muted">{due.note}</p><GoButton path={`orders/${o.id}/pay`}>{due.label}</GoButton>{legal && <p className="text-xs leading-relaxed text-ink-muted">Dengan membayar, Anda melanjutkan pesanan sesuai <Link href={`/orders/${o.id}/terms`} className="font-semibold text-amber underline underline-offset-4">Syarat & Ketentuan</Link> yang sudah Anda setujui.</p>}<p className="text-xs text-ink-soft">QRIS, transfer bank, e-wallet, atau kartu. Sudah membayar? Muat ulang halaman ini untuk melihat status terbaru.</p></> : <><p className="text-sm text-ink-muted">Total pesanan</p><p className="font-serif text-4xl font-semibold">{rupiah(o.total_price)}</p></>}
+            {due ? <><p className="text-sm text-ink-muted">{due.label}</p><p className="font-serif text-4xl font-semibold">{rupiah(due.amount)}</p>{o.ppn > 0 && <p className="text-sm text-ink-muted">Sudah termasuk PPN. Rinciannya ada di invoice.</p>}<p className="text-sm text-ink-muted">{due.note}</p><GoButton path={`orders/${o.id}/pay`}>{due.label}</GoButton>{legal && <p className="text-xs leading-relaxed text-ink-muted">Dengan membayar, Anda melanjutkan pesanan sesuai <Link href={`/orders/${o.id}/terms`} className="font-semibold text-amber underline underline-offset-4">Syarat & Ketentuan</Link> yang sudah Anda setujui.</p>}<p className="text-xs text-ink-soft">QRIS, transfer bank, e-wallet, atau kartu. Sudah membayar? Muat ulang halaman ini untuk melihat status terbaru.</p></> : <><p className="text-sm text-ink-muted">Total pesanan</p><p className="font-serif text-4xl font-semibold">{rupiah(o.total_price)}</p>{o.ppn > 0 && <p className="text-sm text-ink-muted">Termasuk PPN {rupiah(o.ppn)}</p>}</>}
             {payments.length > 0 && <ul className="space-y-2 border-t border-sand-200 pt-4 text-sm">{payments.map((p) => <li key={p.id} className="flex justify-between gap-3"><span>{p.kind === "DP" ? "DP" : "Pelunasan"} {rupiah(p.amount)}</span><Link href={`/invoice/${p.id}`} className="font-semibold text-amber underline underline-offset-4">Invoice</Link></li>)}</ul>}
             {cancel && <details className="border-t border-sand-200 pt-4 text-sm"><summary className="font-semibold">Membatalkan pesanan</summary>
               <p className="mt-2 leading-relaxed text-ink-muted">Biaya pembatalan di tahap ini paling banyak {cancel.percent}% dari total, yaitu {rupiah(cancel.fee)}. Yang dikembalikan minimal {rupiah(cancel.refund)}. Kirim permintaan ke <a className="font-semibold text-ink underline" href={`mailto:${company.email}?subject=${encodeURIComponent(`Pembatalan ${o.order_number}`)}`}>{company.email}</a>.</p></details>}

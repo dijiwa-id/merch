@@ -222,3 +222,82 @@ CREATE TABLE IF NOT EXISTS settings (
   value TEXT NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Harga dan pengadaan. base_hpp = harga dasar dari vendor atau biaya sendiri. publish_price 0 = dihitung dari margin.
+ALTER TABLE skus ADD COLUMN IF NOT EXISTS vendor VARCHAR(80) NOT NULL DEFAULT '';
+ALTER TABLE skus ADD COLUMN IF NOT EXISTS publish_price INT NOT NULL DEFAULT 0 CHECK (publish_price >= 0);
+ALTER TABLE skus ADD COLUMN IF NOT EXISTS avg_cost NUMERIC(14,2);     -- biaya rata-rata bergerak dari stok yang ada
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS total_cost NUMERIC(14,2); -- biaya standar, dibekukan saat proof dikunci
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS cost_closed_on DATE;      -- semua tagihan vendor pesanan ini sudah dicatat
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS refunded_at TIMESTAMPTZ;
+
+-- Pembelian, biaya, dan setoran yang dicatat admin. Tidak pernah dihapus: pembatalan memakai void_on dan jurnal balik.
+CREATE TABLE IF NOT EXISTS bills (
+  id UUID PRIMARY KEY,
+  category VARCHAR(12) NOT NULL,             -- kunci CATEGORIES di src/lib/accounts.ts
+  date DATE NOT NULL,
+  due_date DATE,
+  vendor VARCHAR(80) NOT NULL DEFAULT '',
+  ref VARCHAR(60) NOT NULL DEFAULT '',       -- nomor nota vendor
+  note VARCHAR(200) NOT NULL DEFAULT '',
+  amount NUMERIC(14,2) NOT NULL CHECK (amount > 0),
+  order_id UUID REFERENCES orders(id),
+  sku_id UUID REFERENCES skus(id),
+  qty INT,
+  paid_on DATE,
+  void_on DATE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS bills_date ON bills(date DESC, created_at DESC);
+
+-- Buku besar berpasangan. Hanya ditambah oleh src/lib/ledger.ts; `source` menjamin satu kejadian dijurnal sekali.
+CREATE TABLE IF NOT EXISTS journal_entries (
+  id BIGSERIAL PRIMARY KEY,
+  source VARCHAR(60) UNIQUE NOT NULL,
+  date DATE NOT NULL,
+  memo VARCHAR(300) NOT NULL,
+  flow VARCHAR(10),                          -- kelompok arus kas; NULL = tidak menyentuh kas
+  order_id UUID REFERENCES orders(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS journal_date ON journal_entries(date, id);
+CREATE INDEX IF NOT EXISTS journal_order ON journal_entries(order_id);
+CREATE TABLE IF NOT EXISTS journal_lines (
+  entry_id BIGINT NOT NULL REFERENCES journal_entries(id),
+  account VARCHAR(8) NOT NULL,
+  debit NUMERIC(16,2) NOT NULL DEFAULT 0 CHECK (debit >= 0),
+  credit NUMERIC(16,2) NOT NULL DEFAULT 0 CHECK (credit >= 0),
+  CHECK ((debit = 0) <> (credit = 0))
+);
+CREATE INDEX IF NOT EXISTS journal_lines_entry ON journal_lines(entry_id);
+CREATE INDEX IF NOT EXISTS journal_lines_account ON journal_lines(account);
+
+-- Nilai rupiah tiap mutasi stok. Mutasi lama dinilai dengan harga dasar, lalu selisihnya dijadikan saldo awal.
+ALTER TABLE stock_moves ADD COLUMN IF NOT EXISTS unit_cost NUMERIC(14,2);
+ALTER TABLE stock_moves ADD COLUMN IF NOT EXISTS value NUMERIC(16,2);
+ALTER TABLE stock_moves ADD COLUMN IF NOT EXISTS bill_id UUID REFERENCES bills(id);
+UPDATE stock_moves m SET unit_cost=s.base_hpp, value=m.delta*s.base_hpp, kind=CASE WHEN m.kind='COUNT' AND m.balance=m.delta THEN 'OPEN' ELSE m.kind END FROM skus s WHERE s.id=m.sku_id AND m.value IS NULL;
+INSERT INTO stock_moves (sku_id,delta,balance,kind,note,unit_cost,value)
+  SELECT s.id, 0, COALESCE(s.stock,0), 'OPEN', 'Penyesuaian nilai saldo awal', s.base_hpp, COALESCE(s.stock,0)*s.base_hpp - m.total
+  FROM skus s JOIN (SELECT sku_id, SUM(value) AS total FROM stock_moves GROUP BY sku_id) m ON m.sku_id=s.id
+  WHERE s.avg_cost IS NULL AND COALESCE(s.stock,0)*s.base_hpp <> m.total;
+UPDATE skus SET avg_cost=base_hpp WHERE avg_cost IS NULL AND stock IS NOT NULL;
+
+-- Pengaturan pajak: hanya ditambah, baris terakhir yang berlaku, sisanya riwayat. Bentuknya Tax di src/lib/tax.ts.
+CREATE TABLE IF NOT EXISTS tax_settings (
+  id BIGSERIAL PRIMARY KEY,
+  value JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+-- PPN dibekukan saat proof dikunci dan dibagi ke DP dan pelunasan. total_price dan payments.amount sudah termasuk PPN.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS ppn INT NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS tax JSONB;                 -- tarif saat itu; NULL = dikunci sebelum ada pengaturan pajak
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS contact_npwp VARCHAR(16);
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS ppn INT NOT NULL DEFAULT 0;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS tax_invoice VARCHAR(17); -- nomor seri faktur pajak dari Coretax
+-- amount = sebelum pajak; yang dibayar ke vendor = amount + ppn - pph.
+ALTER TABLE bills ADD COLUMN IF NOT EXISTS ppn INT NOT NULL DEFAULT 0;
+ALTER TABLE bills ADD COLUMN IF NOT EXISTS pph INT NOT NULL DEFAULT 0;
+ALTER TABLE bills ADD COLUMN IF NOT EXISTS pph_kind VARCHAR(5);
+ALTER TABLE bills ADD COLUMN IF NOT EXISTS tax_invoice VARCHAR(17);
+ALTER TABLE bills ADD COLUMN IF NOT EXISTS period VARCHAR(7);          -- masa pajak (YYYY-MM) untuk setoran pajak

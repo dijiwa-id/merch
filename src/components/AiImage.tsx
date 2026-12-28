@@ -75,7 +75,7 @@ export function AiImagePanel({ orderId, itemId, technique, credits, paid, models
             </button>
           ))}
         </div>
-        <p className="mt-2 text-xs text-ink-soft">Gambar AI memakai kredit yang dibeli. Kredit tersimpan di browser ini.</p>
+        <p className="mt-2 text-xs text-ink-soft">Gambar AI memakai kredit yang dibeli. Harga sudah termasuk pajak bila dikenakan. Kredit tersimpan di browser ini.</p>
       </details>
     </section>
   );

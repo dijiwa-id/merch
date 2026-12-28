@@ -100,7 +100,7 @@ export function Advance({ id, status, needsReason }: { id: string; status: strin
   const { busy, error, run } = useAction();
   const router = useRouter();
   const step = STEP[status];
-  if (!step) return <p className="text-sm text-ink-muted">Menunggu pelunasan pelanggan.</p>;
+  if (!step) return <p className="text-sm text-ink-muted">{{ PROOF_LOCKED: "Menunggu DP pelanggan.", QC_APPROVED: "Menunggu pelunasan pelanggan.", DONE: "Pesanan selesai." }[status] ?? "Pelanggan masih merancang."}</p>;
   return (
     <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); f.set("to", step.to); run(async () => { await api(`ops/jobs/${id}/status`, "PATCH", f); router.refresh(); }); }}>
       {status === "PRODUCTION" && <label className="block"><span className="label">Foto QC (wajib)</span><input type="file" name="photo" required accept="image/png,image/jpeg,image/webp" className="field" /></label>}

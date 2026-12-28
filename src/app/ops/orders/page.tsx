@@ -2,7 +2,7 @@ import Link from "@/components/Link";
 import { ADMIN_NAV, Badge, Shell } from "@/components/ui";
 import { query } from "@/lib/db";
 import { adminPage } from "@/lib/session";
-import { STATUSES, STATUS_LABEL, isEditable, rupiah, tanggal, type Status } from "@/lib/types";
+import { STATUSES, STATUS_LABEL, rupiah, tanggal, type Status } from "@/lib/types";
 
 export const metadata = { title: "Semua pesanan" };
 type Row = { id: string; order_number: string; status: Status; total_price: number; qty: number; target_date: string; name: string | null; company: string | null; paid: number };
@@ -23,7 +23,7 @@ export default async function AllOrders({ searchParams }: { searchParams: Promis
           <thead className="border-b border-sand-200 bg-sand-50"><tr>{["Pesanan", "Pelanggan", "Paket", "Total", "Sudah dibayar", "Tiba sebelum", "Status"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-sand-200">{rows.map((o) => (
             <tr key={o.id}>
-              <td className="td font-mono font-semibold">{isEditable(o.status) ? o.order_number : <Link href={`/orders/${o.id}`} className="text-amber underline underline-offset-4">{o.order_number}</Link>}</td>
+              <td className="td font-mono font-semibold"><Link href={`/ops/orders/${o.id}`} className="text-amber underline underline-offset-4">{o.order_number}</Link></td>
               <td className="td">{o.name ?? "Tamu"}{o.company && <span className="block text-ink-muted">{o.company}</span>}</td>
               <td className="td font-mono">{o.qty}</td><td className="td whitespace-nowrap font-mono">{rupiah(o.total_price)}</td><td className="td whitespace-nowrap font-mono">{rupiah(o.paid)}</td>
               <td className="td whitespace-nowrap">{tanggal(o.target_date)}</td><td className="td"><Badge status={o.status} /></td>

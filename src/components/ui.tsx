@@ -25,7 +25,7 @@ export const CUSTOMER_NAV = [
 ];
 const OPS_NAV = [{ href: "/ops/queue", label: "Antrean mesin" }, { href: "/ops/preflight", label: "Preflight" }, { href: "/ops/qc-dispatch", label: "QC & pengiriman" }];
 export const ADMIN_NAV = [
-  { href: "/ops/overview", label: "Ringkasan" }, { href: "/ops/orders", label: "Semua pesanan" }, ...OPS_NAV,
+  { href: "/ops/overview", label: "Dashboard" }, { href: "/ops/finance", label: "Keuangan" }, { href: "/ops/orders", label: "Semua pesanan" }, ...OPS_NAV,
   { href: "/ops/inventory", label: "Inventory" }, { href: "/ops/customers", label: "Pelanggan" }, { href: "/ops/content", label: "Konten situs" }, { href: "/ops/testimonials", label: "Testimoni" }, { href: "/ops/services", label: "Layanan" }, { href: "/ops/settings", label: "Pengaturan" },
 ];
 export const opsNav = (role: "admin" | "ops") => (role === "admin" ? ADMIN_NAV : OPS_NAV);

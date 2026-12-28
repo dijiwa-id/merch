@@ -125,7 +125,7 @@ export function Wizard({ saved, min, start, extra: wanted, pack }: { pack: boole
                     <span className="flex items-baseline justify-between gap-3"><span className="font-serif text-xl font-semibold">{t.tier}</span><span className="font-mono text-sm font-semibold text-amber">{rupiah(t.perUnit)} / paket</span></span>
                     <span className="mt-2 flex items-center gap-3">
                       <span className="flex shrink-0 -space-x-3">{t.items.map((i) => <img key={i.sku.code} src={thumbOf(i.sku)} alt="" className="size-14 rounded-xl border-2 border-white bg-sand-100 object-cover" />)}</span>
-                      <span className="text-sm leading-snug">{t.items.map((i) => i.sku.name).join(" + ")}<span className="block text-xs text-ink-soft">{t.packaging.name}, total {rupiah(t.total)}</span></span>
+                      <span className="text-sm leading-snug">{t.items.map((i) => i.sku.name).join(" + ")}<span className="block text-xs text-ink-soft">{t.packaging.name}, total {rupiah(t.total)}{t.ppn > 0 && " termasuk PPN"}</span></span>
                     </span>
                   </button>
                 ))}

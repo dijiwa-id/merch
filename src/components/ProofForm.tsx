@@ -27,7 +27,7 @@ export function ProofForm({ view, contact, terms, version }: { view: OrderView; 
   const lock = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    f.set("rev", String(order.rev));
+    f.set("rev", String(order.rev)); f.set("total", String(view.total));
     setError("");
     try {
       for (const [n, i] of order.items.entries()) {
@@ -64,13 +64,14 @@ export function ProofForm({ view, contact, terms, version }: { view: OrderView; 
 
       <div className="card space-y-5 p-5 xl:sticky xl:top-6">
         <dl className="space-y-2 text-sm">
-          <Row k={`${order.qty} paket × ${rupiah(view.perUnit)}`} v={rupiah(view.total)} /><Row k="Tiba sebelum" v={tanggal(order.target_date)} /><Row k="DP 50% hari ini" v={rupiah(Math.ceil(view.total / 2))} strong />
+          <Row k={`${order.qty} paket × ${rupiah(view.perUnit)}`} v={rupiah(view.total)} />{view.ppn > 0 && <Row k="Termasuk PPN" v={rupiah(view.ppn)} />}<Row k="Tiba sebelum" v={tanggal(order.target_date)} /><Row k="DP 50% hari ini" v={rupiah(Math.ceil(view.total / 2))} strong />
         </dl>
         <fieldset className="space-y-3 border-t border-sand-200 pt-5">
           <legend className="sr-only">Kontak dan pengiriman</legend>
           <label className="block"><span className="label">Nama penerima</span><input name="name" defaultValue={contact?.name} className="field" required minLength={2} maxLength={120} autoComplete="name" /></label>
           <label className="block"><span className="label">Nomor WhatsApp</span><input name="phone" type="tel" defaultValue={contact?.phone} className="field" required minLength={9} maxLength={25} autoComplete="tel" /></label>
           <label className="block"><span className="label">Alamat pengiriman</span><textarea name="address" defaultValue={contact?.address} className="field" rows={3} required minLength={10} maxLength={500} autoComplete="street-address" /></label>
+          {view.ppn > 0 && <label className="block"><span className="label">NPWP atau NIK untuk faktur pajak (opsional)</span><input name="npwp" inputMode="numeric" maxLength={24} className="field font-mono" /></label>}
         </fieldset>
         <fieldset className="space-y-3 border-t border-sand-200 pt-5 text-sm leading-relaxed">
           <legend className="sr-only">Persetujuan</legend>

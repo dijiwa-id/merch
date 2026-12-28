@@ -6,9 +6,11 @@ import { query, tx } from "./db.ts";
 import { HttpError, uuid } from "./http.ts";
 import { notify } from "./notify.ts";
 import { move } from "./orders.ts";
+import { ppnInside } from "./tax.ts";
+import { getTax } from "./taxes.ts";
 import type { Profile, Status } from "./types.ts";
 
-type Base = { id: string; gateway_id: string; amount: number; status: string; redirect_url: string | null; created_at: Date; paid_at: Date | null };
+type Base = { id: string; gateway_id: string; /** Termasuk PPN. */ amount: number; ppn: number; tax_invoice: string | null; status: string; redirect_url: string | null; created_at: Date; paid_at: Date | null };
 export type Payment = Base & { kind: "DP" | "FINAL"; order_id: string };
 export type CreditPayment = Base & { kind: "CREDIT"; user_id: string; credits: number };
 
@@ -26,17 +28,17 @@ const FLOW = { DP: ["PROOF_LOCKED", "DP_PAID"], FINAL: ["QC_APPROVED", "FINAL_PA
 
 export async function startPayment(orderId: string, origin: string) {
   serverKey();
-  const [o] = await query<{ status: Status; total_price: number; order_number: string; contact_name: string; contact_phone: string; contact_email: string | null }>("SELECT status,total_price,order_number,contact_name,contact_phone,contact_email FROM orders WHERE id=$1", [uuid(orderId)]);
+  const [o] = await query<{ status: Status; total_price: number; ppn: number; order_number: string; contact_name: string; contact_phone: string; contact_email: string | null }>("SELECT status,total_price,ppn,order_number,contact_name,contact_phone,contact_email FROM orders WHERE id=$1", [uuid(orderId)]);
   if (o && (await syncPayments({ orderId }))) return `/orders/${orderId}`;
   const kind = o?.status === "PROOF_LOCKED" ? "DP" : o?.status === "QC_APPROVED" ? "FINAL" : null;
   if (!o || !kind) throw new HttpError(409, "Belum ada tagihan yang bisa dibayar untuk pesanan ini.");
-  const dp = Math.ceil(o.total_price / 2);
+  const dp = Math.ceil(o.total_price / 2), dpPpn = Math.round((o.ppn * dp) / o.total_price);
 
   // Tautan Snap berlaku 22 jam; sesudah itu dibuat tagihan baru.
   await query("UPDATE payments SET status='EXPIRED' WHERE order_id=$1 AND kind=$2 AND status='PENDING' AND created_at < NOW() - INTERVAL '23 hours'", [orderId, kind]);
   const [{ n }] = (await query<{ n: number }>("SELECT COUNT(*)::int AS n FROM payments WHERE order_id=$1 AND kind=$2 AND status='EXPIRED'", [orderId, kind])) as [{ n: number }];
-  await query("INSERT INTO payments (id,order_id,kind,gateway_id,amount) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING",
-    [randomUUID(), orderId, kind, `${o.order_number}-${kind}${n ? `-${n + 1}` : ""}`, kind === "DP" ? dp : o.total_price - dp]);
+  await query("INSERT INTO payments (id,order_id,kind,gateway_id,amount,ppn) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING",
+    [randomUUID(), orderId, kind, `${o.order_number}-${kind}${n ? `-${n + 1}` : ""}`, kind === "DP" ? dp : o.total_price - dp, kind === "DP" ? dpPpn : o.ppn - dpPpn]);
   const [p] = (await query<Payment>("SELECT * FROM payments WHERE order_id=$1 AND kind=$2 AND status IN ('PENDING','PAID')", [orderId, kind])) as [Payment];
   if (p.redirect_url) return p.redirect_url;
 
@@ -46,7 +48,7 @@ export async function startPayment(orderId: string, origin: string) {
 export async function buyCredits({ id: userId, profile: c }: { id: string; profile: Profile | null }, pack: Pack, origin: string) {
   serverKey();
   const id = randomUUID(), { credits, price } = PACKS[pack];
-  const [p] = (await query<CreditPayment>("INSERT INTO payments (id,user_id,kind,credits,gateway_id,amount) VALUES ($1,$2,'CREDIT',$3,$4,$5) RETURNING *", [id, userId, credits, `KREDIT-${id}`, price])) as [CreditPayment];
+  const [p] = (await query<CreditPayment>("INSERT INTO payments (id,user_id,kind,credits,gateway_id,amount,ppn) VALUES ($1,$2,'CREDIT',$3,$4,$5,$6) RETURNING *", [id, userId, credits, `KREDIT-${id}`, price, ppnInside(price, await getTax())])) as [CreditPayment];
   return checkout(p, { customer_details: c ? { first_name: c.name, phone: c.phone, email: c.email } : undefined, callbacks: { finish: `${origin}/studio/canvas` } });
 }
 

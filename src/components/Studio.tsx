@@ -150,7 +150,7 @@ export function Studio({ initial, skus, packagings, kits, ai, credits, aiImage }
     <>
       <div className="sticky top-0 z-20 -mx-4 mb-5 border-b border-sand-200 bg-sand-50/95 px-4 py-3 backdrop-blur sm:-mx-7 sm:px-7">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-          <p>Total <strong className="font-mono">{rupiah(view.total)}</strong></p>
+          <p>Total <strong className="font-mono">{rupiah(view.total)}</strong>{view.ppn > 0 && <span className="block text-xs text-ink-soft">termasuk PPN {rupiah(view.ppn)}</span>}</p>
           <p className="max-sm:hidden">Per paket <strong className="font-mono">{rupiah(view.perUnit)}</strong></p>
           <p className={left < 0 ? "text-bad" : "text-ok"}>{left < 0 ? "Lebih" : "Sisa"} <strong className="font-mono">{rupiah(Math.abs(left))}</strong></p>
           <span className={`rounded-full px-3 py-1 text-xs font-semibold ${allPass ? "bg-ok-soft text-ok" : "bg-amber-soft text-amber"}`}>{allPass ? "Siap Cetak" : "Perlu Penyesuaian"}</span>

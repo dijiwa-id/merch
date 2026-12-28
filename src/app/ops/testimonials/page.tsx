@@ -21,7 +21,7 @@ export default async function Page() {
             <div className="min-w-0 max-w-2xl flex-1 basis-80 text-sm">
               <p className="flex flex-wrap items-center gap-3"><Stars n={t.rating} /><strong>{LABEL[t.status]}</strong>{!t.order_id && <span className="text-ink-muted">Contoh</span>}</p>
               <p className="mt-2 break-words leading-relaxed">{t.quote}</p>
-              <p className="mt-2 break-words text-ink-muted">{[t.name, t.role, tanggal(new Date(t.created_at).toISOString())].filter(Boolean).join(", ")}{t.order_id && <> · <a className="font-semibold text-amber underline underline-offset-4" href={`/orders/${t.order_id}`}>Pesanan</a></>}</p>
+              <p className="mt-2 break-words text-ink-muted">{[t.name, t.role, tanggal(new Date(t.created_at).toISOString())].filter(Boolean).join(", ")}{t.order_id && <> · <a className="font-semibold text-amber underline underline-offset-4" href={`/ops/orders/${t.order_id}`}>Pesanan</a></>}</p>
             </div>
             <TestimonialStatus id={t.id} status={t.status} />
           </li>

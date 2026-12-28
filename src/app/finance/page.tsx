@@ -15,7 +15,7 @@ export default async function Finance() {
   const credits = bought.length > 0 && (
     <section className="card mt-5 p-5">
       <h2 className="font-serif text-2xl font-semibold">Pembelian kredit AI</h2>
-      <ul className="mt-3 divide-y divide-sand-200 text-sm">{bought.map((p) => <li key={p.id} className="flex flex-wrap justify-between gap-x-6 gap-y-1 py-3"><span>{p.credits} kredit, lunas {tanggal(new Date(p.paid_at!).toISOString())}</span><span className="font-mono">{rupiah(p.amount)}</span></li>)}</ul>
+      <ul className="mt-3 divide-y divide-sand-200 text-sm">{bought.map((p) => <li key={p.id} className="flex flex-wrap justify-between gap-x-6 gap-y-1 py-3"><span>{p.credits} kredit, lunas {tanggal(new Date(p.paid_at!).toISOString())}</span><span className="font-mono">{rupiah(p.amount)}{p.ppn > 0 && <span className="font-sans text-xs text-ink-soft">, termasuk PPN {rupiah(p.ppn)}</span>}</span></li>)}</ul>
     </section>
   );
   if (!orders.length) return <Shell title="Finance & invoice"><Empty title="Belum ada tagihan">Tagihan DP muncul di sini setelah Anda mengunci Final Proof.</Empty>{credits}</Shell>;
@@ -30,7 +30,7 @@ export default async function Finance() {
             {orders.flatMap((o) => (["DP", "FINAL"] as const).map((kind) => {
               const p = paid.find((x) => x.order_id === o.id && x.kind === kind), dp = Math.ceil(o.total_price / 2);
               return (
-                <tr key={o.id + kind}><td className="td font-mono font-semibold">INV-{o.order_number}-{kind}</td><td className="td">{kind === "DP" ? "DP 50%" : "Pelunasan"}, {o.items.map((i) => i.sku.name).join(" + ")}</td><td className="td whitespace-nowrap font-mono">{rupiah(kind === "DP" ? dp : o.total_price - dp)}</td>
+                <tr key={o.id + kind}><td className="td font-mono font-semibold">INV-{o.order_number}-{kind}</td><td className="td">{kind === "DP" ? "DP 50%" : "Pelunasan"}, {o.items.map((i) => i.sku.name).join(" + ")}</td><td className="td whitespace-nowrap font-mono">{rupiah(kind === "DP" ? dp : o.total_price - dp)}{o.ppn > 0 && <span className="block font-sans text-xs text-ink-soft">termasuk PPN</span>}</td>
                   <td className="td">{p ? `Lunas ${tanggal(new Date(p.paid_at!).toISOString())}` : (kind === "DP" ? o.status === "PROOF_LOCKED" : o.status === "QC_APPROVED") ? "Bisa dibayar" : "Setelah lolos QC"}</td>
                   <td className="td text-right"><Link className="font-semibold text-amber underline underline-offset-4" href={p ? `/invoice/${p.id}` : `/orders/${o.id}`}>{p ? "Invoice" : "Pesanan"}</Link></td></tr>
               );

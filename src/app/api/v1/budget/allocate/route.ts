@@ -4,11 +4,11 @@ import { allocate, type Tier } from "@/lib/pricing";
 
 export const POST = route(async (req: Request) => {
   const b = brief(await body(req));
-  const { skus, packagings, capacity } = await catalog();
-  const { tiers, featured, hint } = allocate(b, skus, packagings, capacity);
+  const { skus, packagings, capacity, tax } = await catalog();
+  const { tiers, featured, hint } = allocate(b, skus, packagings, capacity, undefined, tax);
   // HPP dan margin berhenti di sini; browser hanya menerima harga jual.
   const view = (t: Tier) => ({
-    tier: t.tier, perUnit: t.perUnit, total: t.total, earliest: t.earliest,
+    tier: t.tier, perUnit: t.perUnit, total: t.total, ppn: t.ppn, earliest: t.earliest,
     packaging: { code: t.packaging.code, name: t.packaging.name },
     items: t.lines.map((l) => ({ sku: publicSku(l.sku), technique: l.technique, size: l.size })),
   });

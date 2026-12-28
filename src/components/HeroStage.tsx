@@ -107,7 +107,7 @@ export function HeroStage({ targetDate, copy, initial = "WEDDING", autoplay = fa
                 <div className="flex flex-wrap gap-x-4" role="group" aria-label="Pilihan paket">
                   {options.map((t) => <button key={t.tier} aria-pressed={t === tier} onClick={() => { setPicked(t.tier); setLead(null); }} className="py-1 text-sm text-white/75 transition-colors hover:text-white aria-pressed:font-semibold aria-pressed:text-sand-200">{t.tier}</button>)}
                 </div>
-                <p className="mt-1.5 flex items-baseline gap-2"><strong className="font-serif text-[2.75rem] font-medium leading-none lining-nums">{rupiah(tier.perUnit)}</strong><span className="text-sm text-white/75">per penerima</span></p>
+                <p className="mt-1.5 flex items-baseline gap-2"><strong className="font-serif text-[2.75rem] font-medium leading-none lining-nums">{rupiah(tier.perUnit)}</strong><span className="text-sm text-white/75">per penerima{tier.ppn > 0 && ", termasuk PPN"}</span></p>
                 <div className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" role="group" aria-label="Produk di panggung">
                   {tier.items.map((i) => <button key={i.sku.code} aria-pressed={i === item} onClick={() => setLead(packed && lead === i.sku.code ? null : i.sku.code)} className="border-b border-transparent py-1 text-white/75 transition-colors hover:text-white aria-pressed:border-white/50 aria-pressed:text-white">{i.sku.name}</button>)}
                 </div>

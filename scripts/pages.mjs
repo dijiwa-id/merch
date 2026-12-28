@@ -61,7 +61,7 @@ await check();
 // Tim memakai sesi browser sendiri: satu browser hanya punya satu peran.
 ctx = await browser.newContext({ reducedMotion: "reduce" });
 await api("ops/login", "POST", { password: process.env.ADMIN_PASSWORD || process.env.OPS_PASSWORD });
-const ops = ["/ops/overview", "/ops/orders", "/ops/queue", "/ops/preflight", "/ops/qc-dispatch", "/ops/inventory", "/ops/customers", "/ops/content", "/ops/content/legal", "/ops/content/guide", "/ops/content/gallery", "/ops/content/layout", "/ops/testimonials", "/ops/services", "/ops/settings"];
+const ops = ["/ops/overview", "/ops/overview/finance", "/ops/overview/operations", "/ops/finance", "/ops/finance/laba-rugi", "/ops/finance/neraca", "/ops/finance/arus-kas", "/ops/finance/laba-pesanan", "/ops/finance/pajak", "/ops/settings/tax", "/ops/finance/jurnal?p=year", "/ops/orders", "/ops/queue", "/ops/preflight", "/ops/qc-dispatch", "/ops/inventory", "/ops/customers", "/ops/content", "/ops/content/legal", "/ops/content/guide", "/ops/content/gallery", "/ops/content/layout", "/ops/testimonials", "/ops/services", "/ops/settings"];
 await all(ops);
 await check();
 problems.push(...dead.filter(Boolean));
