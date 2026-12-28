@@ -33,7 +33,7 @@ export default async function Orders() {
                   <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h2 className="font-mono font-semibold">{o.order_number}</h2><p className="text-sm text-ink-muted">{o.items.map((i) => i.sku.name).join(" + ")}, {o.qty} paket</p></div><Badge status={o.status} /></div>
                   <div role="img" aria-label={`Tahap ${at + 1} dari ${STEPS.length}: ${STATUS_LABEL[o.status]}`} className="flex gap-1">{STEPS.map((s, i) => <span key={s} className={`h-1.5 flex-1 rounded-full ${i <= at ? "bg-ink" : "bg-sand-200"}`} />)}</div>
                   <div className="text-sm"><p className="font-semibold">{NEXT[o.status]}</p><p className="mt-1 text-ink-muted">Tahap {at + 1} dari {STEPS.length}{last && <>, diperbarui {tanggal(new Date(last.at).toISOString())}</>}. Tiba sebelum {tanggal(o.target_date)}.</p>{o.tracking_number && <p className="mt-1">Nomor resi <strong className="font-mono">{o.tracking_number}</strong></p>}</div>
-                  <Link href={`/orders/${o.id}`} className={`${pay ? "btn" : "btn-line"} mt-auto self-start`}>{pay ? "Bayar sekarang" : "Lihat detail"}</Link>
+                  <Link href={`/orders/${o.id}`} className={`${pay || o.status === "DISPATCHED" ? "btn" : "btn-line"} mt-auto self-start`}>{pay ? "Bayar sekarang" : o.status === "DISPATCHED" ? "Konfirmasi diterima" : "Lihat detail"}</Link>
                 </li>
               );
             })}

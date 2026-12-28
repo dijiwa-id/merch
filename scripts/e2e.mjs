@@ -117,10 +117,19 @@ ok(await ops(...job("QC_APPROVED")), 400); // tanpa foto
 ok(await ops(...job("QC_APPROVED", { photo: png(50, 50) })));
 ok(await ops(...job("DISPATCHED", { tracking: "JNE123456" })), 409); // belum lunas
 ok(await me(`payments/${ok(await me(`orders/${id}/pay`)).url.split("/").pop()}/simulate`));
+const terima = (c, over = {}, foto = [png(60, 60), png(50, 50)]) => { const f = new FormData(); for (const [k, v] of Object.entries({ name: "Satpam Uji", note: "Kotak utuh", received: "yes", good: "yes", ...over })) f.append(k, v); foto.forEach((x) => f.append("photos", x, "foto.png")); return c(`orders/${id}/receipt`, "POST", f); };
+ok(await terima(me), 409); // belum dikirim
 ok(await ops(...job("DISPATCHED", { tracking: "JNE123456" })));
 const cerita = (c, over = {}) => c(`orders/${id}/testimonial`, "PUT", { name: "Uji <b>E2E</b>", role: "Pernikahan", quote: `Testimoni uji ${id}`, rating: "4", consent: "yes", ...over });
 ok(await cerita(me), 409); // belum selesai
-ok(await ops(...job("DONE")));
+ok(await terima(client()), 401); // tamu tanpa sesi
+ ok(await terima(thief), 404);
+for (const s of [{ received: "" }, { good: "" }, { name: "" }]) ok(await terima(me, s), 400);
+ok(await terima(me, {}, []), 400); ok(await terima(me, {}, Array(4).fill(png(9, 9))), 400); ok(await terima(me, {}, [new Blob(["<svg/>"])]), 415);
+const dua = await Promise.all([terima(me), terima(me)]); assert.deepEqual(dua.map((r) => r.status).sort(), [200, 409], "konfirmasi ganda");
+ok(await ops(...job("DONE")), 409); // sudah diselesaikan pelanggan
+assert.ok((await page(me.jar, `/orders/${id}`)).includes("Satpam Uji") && !(await page(null, `/orders/${id}`)).includes("Satpam Uji"), "bukti penerimaan hanya untuk pemesan dan tim");
+assert.ok((await page(ops.jar, `/ops/orders/${id}`)).includes("Satpam Uji"), "tim melihat bukti penerimaan");
 ok(await cerita(thief), 409); ok(await cerita(me, { rating: "6" }), 400); ok(await cerita(me, { consent: "" }), 400);
 const kisah = ok(await cerita(me)).id;
 

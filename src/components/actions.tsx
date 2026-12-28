@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, copy, message } from "@/lib/api";
+import { RECEIPT } from "@/lib/content";
 import { FONTS, FONT_LABEL, type Design } from "@/lib/types";
 import { Color } from "./Studio";
 import { Consent } from "./Consent";
@@ -160,6 +161,23 @@ export function DeleteKit({ id, name }: { id: string; name: string }) {
   return <><button className="text-sm font-semibold text-bad underline underline-offset-4" disabled={busy} onClick={() => confirm(`Hapus brand kit "${name}"?`) && run(async () => { await api("brand-kits", "DELETE", { id }); router.refresh(); })}>Hapus</button>{error && <Notice>{error}</Notice>}</>;
 }
 
+/** Konfirmasi penerimaan oleh pemesan: foto, nama penerima, dan pernyataan barang diterima dengan baik. */
+export function ReceiptForm({ orderId, name, terms, report }: { orderId: string; name: string; terms: string; report: string }) {
+  const { busy, error, run } = useAction();
+  const router = useRouter();
+  return (
+    <form className="card space-y-4 p-5" onSubmit={(e) => { e.preventDefault(); const d = new FormData(e.currentTarget); run(async () => { await api(`orders/${orderId}/receipt`, "POST", d); router.refresh(); }); }}>
+      <div><h2 className="font-serif text-2xl font-semibold">Barang sudah diterima?</h2><p className="mt-1 text-sm text-ink-muted">Periksa jumlah dan kondisinya, lalu konfirmasi dengan foto.</p></div>
+      <label className="block"><span className="label">Foto barang (1 sampai 3, maksimal 10 MB per foto)</span><input type="file" name="photos" required multiple accept="image/png,image/jpeg,image/webp" className="field" onChange={(e) => e.target.setCustomValidity(e.target.files!.length > 3 ? "Pilih paling banyak 3 foto." : "")} /></label>
+      <label className="block"><span className="label">Nama penerima</span><input name="name" className="field" required minLength={2} maxLength={80} defaultValue={name.slice(0, 80)} /></label>
+      <label className="block"><span className="label">Catatan (opsional)</span><textarea name="note" className="field" rows={2} maxLength={300} /></label>
+      {RECEIPT.map((s) => <Consent key={s.name} name={s.name} href={terms}>{s.text}</Consent>)}
+      {error && <Notice>{error}</Notice>}
+      <button className="btn w-full" disabled={busy}>{busy ? "Mengirim…" : "Konfirmasi barang diterima"}</button>
+      <p className="border-t border-sand-200 pt-4 text-sm text-ink-muted">Ada yang rusak, kurang, atau tidak sesuai? Jangan konfirmasi dulu. <a className="font-semibold text-ink underline underline-offset-4" href={report}>Laporkan lewat email</a> dengan foto dan jumlahnya.</p>
+    </form>
+  );
+}
 export function TestimonialForm({ orderId, old, name }: { orderId: string; old?: { name: string; role: string; quote: string; rating: number; status: string }; name: string }) {
   const { busy, error, run } = useAction();
   const router = useRouter();

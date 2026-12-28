@@ -1,12 +1,13 @@
 import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
-import { CopyLink, GoButton, TestimonialForm } from "@/components/actions";
+import { CopyLink, GoButton, ReceiptForm, TestimonialForm } from "@/components/actions";
+import { Receipt } from "@/components/Receipt";
 import { Badge, Notice, Shell } from "@/components/ui";
 import { getContent } from "@/lib/cms";
 import { query } from "@/lib/db";
 import { isUuid } from "@/lib/http";
 import { cancelCost } from "@/lib/legal";
-import { approvalOf, eventsOf, getOrder, proofsOf } from "@/lib/orders";
+import { approvalOf, eventsOf, getOrder, proofsOf, receiptOf } from "@/lib/orders";
 import { syncPayments, type Payment } from "@/lib/payments";
 import { getUser, getStaff } from "@/lib/session";
 import { testimonialOf } from "@/lib/testimonials";
@@ -26,6 +27,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const owner = user?.id === o.user_id;
   if (isEditable(o.status) && !owner) notFound();
   const story = owner && o.status === "DONE" ? await testimonialOf(id) : undefined;
+  const arrived = owner && (o.status === "DISPATCHED" || o.status === "DONE"), receipt = arrived ? await receiptOf(id) : null;
   const at = STATUSES.indexOf(o.status);
   const dp = Math.ceil(o.total_price / 2);
   const legal = (await approvalOf(id)).terms?.legal, cancel = owner && legal ? cancelCost(legal.fees, o.status, o.total_price, payments.reduce((n, p) => n + p.amount, 0)) : null;
@@ -63,6 +65,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               <p className="mt-2 leading-relaxed text-ink-muted">Biaya pembatalan di tahap ini paling banyak {cancel.percent}% dari total, yaitu {rupiah(cancel.fee)}. Yang dikembalikan minimal {rupiah(cancel.refund)}. Kirim permintaan ke <a className="font-semibold text-ink underline" href={`mailto:${company.email}?subject=${encodeURIComponent(`Pembatalan ${o.order_number}`)}`}>{company.email}</a>.</p></details>}
             {o.tracking_number && <p className="border-t border-sand-200 pt-4 text-sm">Nomor resi <strong className="font-mono">{o.tracking_number}</strong></p>}
           </div>
+          {receipt ? <Receipt r={receipt} /> : arrived && <ReceiptForm orderId={o.id} name={user?.profile?.name ?? ""} terms={legal ? `/orders/${o.id}/terms` : "/terms"} report={`mailto:${company.email}?subject=${encodeURIComponent(`Laporan barang ${o.order_number}`)}`} />}
           {owner && o.status === "DONE" && <TestimonialForm orderId={o.id} old={story} name={user.profile?.name ?? ""} />}
           {!isEditable(o.status) && (
             <ol className="card p-5">

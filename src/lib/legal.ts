@@ -58,6 +58,7 @@ Bila kami melihat risiko terlambat, kami memberi tahu secepatnya. Bila keterlamb
 - membatalkan bagian yang terlambat dan menerima uangnya kembali penuh, tanpa biaya pembatalan.
 Kerusakan atau kehilangan sampai barang Anda terima menjadi tanggung jawab kami. Biaya kirim ulang karena alamat yang Anda berikan keliru menjadi tanggung jawab Anda.` },
     { title: "Barang cacat, kurang, atau tidak sesuai", text: `Laporkan paling lambat 7 hari kalender setelah barang diterima. Sertakan nomor pesanan, foto, dan jumlah yang bermasalah. Video saat membuka paket membantu pemeriksaan, tetapi tidak wajib. Cacat tersembunyi yang baru ketahuan kemudian tetap boleh dilaporkan.
+Bila barang diterima dengan baik, Anda mengonfirmasinya di halaman pesanan dengan foto. Konfirmasi itu menjadi bukti penerimaan dan tidak menghapus hak melapor dalam pasal ini.
 Kami menanggapi dalam 2 hari kerja. Bila terbukti barang cacat, kurang, rusak saat dikirim, atau tidak sesuai Final Proof, Anda boleh memilih perbaikan, penggantian, atau pengembalian uang untuk barang itu. Ongkos kirim bolak-baliknya kami tanggung.
 Klaim tidak berlaku untuk:
 - ejaan, tanggal, atau tautan yang sama dengan Final Proof yang Anda setujui;
@@ -100,7 +101,7 @@ export const GUIDE = {
     { title: "Pemeriksaan file", text: "Tim memeriksa file sekali lagi sebelum bahan dipotong atau dicetak.", you: "Tidak perlu melakukan apa-apa, kecuali kami menghubungi Anda.", us: "Memeriksa file cetak dan menyiapkan bahan." },
     { title: "Produksi dan QC", text: "Barang dikerjakan sesuai Final Proof, lalu diperiksa sebelum dikemas.", you: "Pantau statusnya di halaman pesanan.", us: "Memproduksi, memeriksa mutu, dan mengunggah foto QC." },
     { title: "Pelunasan", text: "Sisa 50% ditagih setelah barang lolos QC, jadi Anda melihat foto barang jadi sebelum melunasi.", you: "Lihat foto QC, lalu lunasi paling lambat 14 hari kalender.", us: "Menerbitkan invoice pelunasan dan menyiapkan pengiriman." },
-    { title: "Pengiriman dan terima barang", text: "Nomor resi muncul di halaman pesanan. Setelah selesai, Anda bisa memberi testimoni atau memesan ulang dengan desain yang sama.", you: "Periksa jumlah dan kondisi barang. Laporkan masalah paling lambat 7 hari kalender setelah diterima.", us: "Mengirim barang, dan memperbaiki, mengganti, atau mengembalikan uang bila ada yang terbukti bermasalah." },
+    { title: "Pengiriman dan terima barang", text: "Nomor resi muncul di halaman pesanan. Setelah barang tiba, Anda mengonfirmasi penerimaannya dengan foto. Setelah selesai, Anda bisa memberi testimoni atau memesan ulang dengan desain yang sama.", you: "Periksa jumlah dan kondisi barang, lalu konfirmasi dengan foto. Laporkan masalah paling lambat 7 hari kalender setelah diterima.", us: "Mengirim barang, dan memperbaiki, mengganti, atau mengembalikan uang bila ada yang terbukti bermasalah." },
   ],
   faq: [
     { title: "Apakah desain bisa diubah setelah dikunci?", text: "Tidak lewat platform. Bila ada yang keliru, segera hubungi kami. Selama produksi belum dimulai, kami bantu memperbaikinya dan hanya menagih biaya nyata yang timbul, setelah Anda setuju." },

@@ -10,7 +10,7 @@ import { PASS_SCORE, adapt, preflight } from "./preflight.ts";
 import { addDays, earliestDate, inStock, quote, today, unitsToProduce, type Capacity, type Line } from "./pricing.ts";
 import { getTax, savedTax } from "./taxes.ts";
 import { addressLine, type Shipping } from "./shipping.ts";
-import { isEditable, type Design, type Order, type Packaging, type PublicSku, type Sku, type Status, type Technique } from "./types.ts";
+import { isEditable, type Design, type Order, type Packaging, type PublicSku, type Receipt, type Sku, type Status, type Technique } from "./types.ts";
 
 export const publicSku = ({ base_hpp: _b, margin_pct: _m, publish_price: _p, vendor: _v, avg_cost: _a, reject_buffer_pct: _r, stock: _s, min_stock: _n, deleted_at: _d, techniques, sizes, ...s }: Sku): PublicSku =>
   ({ ...s, soldOut: !inStock({ ...s, reject_buffer_pct: _r, stock: _s } as Sku, s.moq), techniques: techniques.map((t) => t.code), sizes: sizes.map((x) => x.label) });
@@ -244,6 +244,23 @@ export async function opsAdvance(id: string, b: { to: unknown; note?: unknown; t
     return to;
   });
 }
+
+/** Penerimaan bisa dikonfirmasi sekali, sejak barang dikirim, juga kalau tim lebih dulu menandainya selesai. */
+export async function openReceipt(id: string, userId: string, t: Tx = { query }) {
+  const [o] = await t.query<{ status: Status; done: boolean }>("SELECT status, receipt IS NOT NULL AS done FROM orders WHERE id=$1 AND user_id=$2", [uuid(id), userId]);
+  if (!o) throw new HttpError(404, "Pesanan tidak ditemukan.");
+  if (o.done) throw new HttpError(409, "Penerimaan pesanan ini sudah dikonfirmasi.");
+  if (o.status !== "DISPATCHED" && o.status !== "DONE") throw new HttpError(409, "Penerimaan bisa dikonfirmasi setelah barang dikirim.");
+  return o.status;
+}
+/** `true` bila konfirmasi ini yang menyelesaikan pesanan. */
+export const confirmReceipt = (id: string, userId: string, r: Omit<Receipt, "at">) => tx(async (t) => {
+  await lockOwned(t, id, userId);
+  const status = await openReceipt(id, userId, t);
+  await t.query("UPDATE orders SET receipt=$2 WHERE id=$1", [id, JSON.stringify({ ...r, at: new Date().toISOString() })]);
+  return status === "DISPATCHED" && move(t, id, status, "DONE", null, null, `${r.by}, pelanggan`);
+});
+export const receiptOf = async (id: string) => (await query<{ receipt: Receipt | null }>("SELECT receipt FROM orders WHERE id=$1", [id]))[0]?.receipt ?? null;
 
 /** Kontak dan persetujuan yang tersimpan saat proof dikunci, untuk dokumen PDF. */
 export const approvalOf = async (id: string) => (await query<{ name: string; phone: string; email: string | null; company: string | null; address: string; map: string | null; npwp: string | null; terms: Agreed | null }>("SELECT contact_name AS name, contact_phone AS phone, contact_email AS email, contact_company AS company, shipping_address AS address, shipping_map AS map, contact_npwp AS npwp, terms FROM orders WHERE id=$1", [id]))[0]!;

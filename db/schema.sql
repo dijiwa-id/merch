@@ -358,6 +358,9 @@ CREATE TABLE IF NOT EXISTS staff_log (
 CREATE INDEX IF NOT EXISTS staff_log_staff ON staff_log(staff_id, id DESC);
 ALTER TABLE order_events ADD COLUMN IF NOT EXISTS actor VARCHAR(200);
 
+-- Konfirmasi penerimaan dari pelanggan: nama, waktu, foto, dan pernyataan yang dicentang.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS receipt JSONB;
+
 -- Papan kerja. auto_key = tugas standar yang mengikuti status pesanan (lihat src/lib/board.ts); rev mencegah dua penyunting saling menimpa.
 CREATE TABLE IF NOT EXISTS tasks (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

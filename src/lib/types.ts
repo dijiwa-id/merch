@@ -89,6 +89,8 @@ export type Order = {
   items: OrderItem[];
 };
 
+export type Receipt = { by: string; note: string; photos: string[]; statements: string[]; at: string };
+
 export const rupiah = (n: number) => "Rp " + (Math.round(n) || 0).toLocaleString("id-ID");
 export const tanggal = (iso: string) =>
   new Date(iso.length === 10 ? iso + "T00:00:00Z" : iso).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric", timeZone: iso.length === 10 ? "UTC" : "Asia/Jakarta" });

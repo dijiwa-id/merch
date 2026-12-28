@@ -119,6 +119,12 @@ export type Content = typeof DEFAULTS;
 export type SectionId = keyof Content;
 export const isSection = (v: string): v is SectionId => Object.hasOwn(DEFAULTS, v);
 
+/** Pernyataan yang dicentang pelanggan saat mengonfirmasi penerimaan barang. */
+export const RECEIPT = [
+  { name: "received", text: "Barang sudah saya terima dan jumlahnya sesuai pesanan." },
+  { name: "good", text: "Barang saya terima dalam keadaan baik dan sesuai Final Proof, menurut Syarat & Ketentuan. Cacat tersembunyi yang ketahuan kemudian tetap boleh saya laporkan." },
+] as const;
+
 /** Pernyataan yang dicentang pelanggan sebelum proof dikunci. */
 export const STATEMENTS = [
   { name: "spelling", text: "Ejaan nama, tanggal, dan tautan sudah saya periksa dan benar." },
