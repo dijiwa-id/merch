@@ -301,3 +301,85 @@ ALTER TABLE bills ADD COLUMN IF NOT EXISTS pph INT NOT NULL DEFAULT 0;
 ALTER TABLE bills ADD COLUMN IF NOT EXISTS pph_kind VARCHAR(5);
 ALTER TABLE bills ADD COLUMN IF NOT EXISTS tax_invoice VARCHAR(17);
 ALTER TABLE bills ADD COLUMN IF NOT EXISTS period VARCHAR(7);          -- masa pajak (YYYY-MM) untuk setoran pajak
+
+-- Produk yang dihapus tetap disimpan: pesanan, stok, dan jurnal lama merujuk ke barisnya, dan seed tidak menambahkannya lagi.
+ALTER TABLE skus ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+
+-- Tim dan peran. code CEO = semua akses dan tidak bisa diubah; shared = peran yang dipakai OPS_PASSWORD.
+CREATE TABLE IF NOT EXISTS staff_roles (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  code VARCHAR(12) UNIQUE,
+  name VARCHAR(60) NOT NULL,
+  permissions JSONB NOT NULL DEFAULT '[]',
+  shared BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS staff_roles_name ON staff_roles(LOWER(name));
+-- Hanya saat tabel masih kosong, supaya peran yang dihapus CEO tidak muncul lagi.
+INSERT INTO staff_roles (code, name, permissions, shared, created_at) SELECT v.code, v.name, v.permissions::jsonb, v.shared, NOW() + v.n * INTERVAL '1 millisecond' FROM (VALUES
+  (0, 'CEO', 'CEO', '[]', FALSE),
+  (1, NULL, 'Finance', '["overview","tasks","finance","finance:edit","orders"]', FALSE),
+  (2, NULL, 'Operasional', '["operations","tasks","orders","production","qc","inventory","inventory:edit","customers"]', FALSE),
+  (3, 'TEAM', 'Produksi', '["tasks","production","qc"]', TRUE)
+) AS v(n, code, name, permissions, shared) WHERE NOT EXISTS (SELECT 1 FROM staff_roles);
+CREATE TABLE IF NOT EXISTS staff (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name VARCHAR(120) NOT NULL,
+  email VARCHAR(254) UNIQUE NOT NULL,
+  role_id UUID NOT NULL REFERENCES staff_roles(id),
+  password_hash TEXT,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  invite_hash CHAR(64),                      -- tautan aktivasi atau atur ulang, sekali pakai
+  invite_until TIMESTAMPTZ,
+  last_login TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS staff_sessions (
+  token_hash CHAR(64) PRIMARY KEY,
+  staff_id UUID NOT NULL REFERENCES staff(id),
+  expires_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS staff_sessions_staff ON staff_sessions(staff_id);
+-- Siapa melakukan apa. actor disalin, supaya catatan lama tidak berubah saat nama diganti.
+CREATE TABLE IF NOT EXISTS staff_log (
+  id BIGSERIAL PRIMARY KEY,
+  staff_id UUID REFERENCES staff(id),
+  actor VARCHAR(200) NOT NULL,
+  action VARCHAR(120) NOT NULL,
+  target VARCHAR(200) NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS staff_log_staff ON staff_log(staff_id, id DESC);
+ALTER TABLE order_events ADD COLUMN IF NOT EXISTS actor VARCHAR(200);
+
+-- Papan kerja. auto_key = tugas standar yang mengikuti status pesanan (lihat src/lib/board.ts); rev mencegah dua penyunting saling menimpa.
+CREATE TABLE IF NOT EXISTS tasks (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  title VARCHAR(160) NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  kind VARCHAR(12) NOT NULL,
+  status VARCHAR(8) NOT NULL DEFAULT 'TODO' CHECK (status IN ('TODO','DOING','REVIEW','DONE')),
+  priority VARCHAR(8) NOT NULL DEFAULT 'NORMAL',
+  due_date DATE,
+  order_id UUID REFERENCES orders(id),
+  assignee_id UUID REFERENCES staff(id),
+  auto_key VARCHAR(12),
+  checklist JSONB NOT NULL DEFAULT '[]',     -- [{text, done}]
+  position INT NOT NULL DEFAULT 0,
+  rev INT NOT NULL DEFAULT 1,
+  archived BOOLEAN NOT NULL DEFAULT FALSE,
+  created_by VARCHAR(200) NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  done_at TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS tasks_auto ON tasks(order_id, auto_key);
+CREATE INDEX IF NOT EXISTS tasks_board ON tasks(status, position) WHERE NOT archived;
+CREATE TABLE IF NOT EXISTS task_comments (
+  id BIGSERIAL PRIMARY KEY,
+  task_id UUID NOT NULL REFERENCES tasks(id),
+  staff_id UUID REFERENCES staff(id),
+  actor VARCHAR(200) NOT NULL,
+  body VARCHAR(1000) NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS task_comments_task ON task_comments(task_id, id);

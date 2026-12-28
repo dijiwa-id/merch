@@ -1,9 +1,10 @@
 import Link from "@/components/Link";
 import { PERIODS, type Period } from "@/lib/accounts";
+import { DASHBOARDS, can, type Staff } from "@/lib/roles";
 import { rupiah, tanggal } from "@/lib/types";
 import { Tabs } from "./ui";
 
-export const DashTabs = ({ current }: { current: string }) => <Tabs label="Dashboard" current={current} tabs={[{ href: "/ops/overview", label: "Ringkasan bisnis" }, { href: "/ops/overview/finance", label: "Keuangan" }, { href: "/ops/overview/operations", label: "Operasional" }]} />;
+export const DashTabs = ({ current, me }: { current: string; me: Staff }) => <Tabs label="Dashboard" current={current} tabs={DASHBOARDS.filter(([, , p]) => can(me, p)).map(([href, label]) => ({ href, label }))} />;
 
 /** Satu baris saringan di atas laporan; alamatnya bisa disimpan atau dibagikan. */
 export const PeriodBar = ({ path, period, extra = "", children }: { path: string; period: Period; extra?: string; children?: React.ReactNode }) => (

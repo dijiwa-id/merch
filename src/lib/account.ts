@@ -3,18 +3,19 @@ import { createHmac, randomBytes, scrypt } from "node:crypto";
 import { promisify } from "node:util";
 import { query, tx } from "./db.ts";
 import { HttpError, isUuid } from "./http.ts";
-import { adminSecret, attempt, ensureUser, getUser, requireUser, same, startSession } from "./session.ts";
+import { adminSecret, attempt, limit, ensureUser, getUser, requireUser, same, startSession } from "./session.ts";
 import type { Profile } from "./types.ts";
 
 const derive = promisify(scrypt) as (password: string, salt: string, length: number) => Promise<Buffer>;
-const hash = async (password: string, salt = randomBytes(16).toString("hex")) => `${salt}:${(await derive(password, salt, 32)).toString("hex")}`;
-const matches = async (password: string, stored: string) => same(await hash(password, stored.split(":")[0]), stored);
-const DUMMY = `${"0".repeat(32)}:${"0".repeat(64)}`;
+export const hash = async (password: string, salt = randomBytes(16).toString("hex")) => `${salt}:${(await derive(password, salt, 32)).toString("hex")}`;
+export const matches = async (password: string, stored: string) => same(await hash(password, stored.split(":")[0]), stored);
+export const DUMMY = `${"0".repeat(32)}:${"0".repeat(64)}`;
 
 const taken = (e: any): never => { throw e?.code === "23505" ? new HttpError(409, "Email ini sudah terdaftar. Masuk dengan akun itu, atau pakai email lain.") : e; };
 
 /** Tamu yang mengisi data diri menjadi akun; pesanan dan brand kit-nya ikut karena barisnya sama. */
 export async function register(p: Profile, password: string, version: string) {
+  await limit("daftar", 30); // akun baru membawa kredit AI gratis
   const hashed = await hash(password);
   const user = await ensureUser();
   const rows = await query("UPDATE users SET name=$2,phone=$3,email=$4,company=$5,address=$6,password_hash=$7,terms_version=$8,consent_at=NOW() WHERE id=$1 AND password_hash IS NULL RETURNING id",
@@ -26,7 +27,7 @@ export const updateProfile = (id: string, p: Profile) =>
   query("UPDATE users SET name=$2,phone=$3,email=$4,company=$5,address=$6 WHERE id=$1", [id, p.name, p.phone, p.email, p.company, p.address]).catch(taken);
 
 export async function login(email: string, password: string) {
-  const passed = attempt(`login:${email}`, 10);
+  const passed = await limit(`login:${email}`, 10);
   const [u] = await query<{ id: string; password_hash: string }>("SELECT id, password_hash FROM users WHERE email=$1 AND password_hash IS NOT NULL", [email]);
   // Email yang tidak ada tetap dihitung hash-nya, supaya lama respons tidak membocorkan siapa yang terdaftar.
   if (!(await matches(password, u?.password_hash ?? DUMMY)) || !u) throw new HttpError(401, "Email atau kata sandi salah.");

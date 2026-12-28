@@ -1,8 +1,11 @@
 import { body, route } from "@/lib/http";
-import { requireAdmin } from "@/lib/session";
+import { requirePerm } from "@/lib/session";
+import { record } from "@/lib/staff";
 import { setTestimonial } from "@/lib/testimonials";
 
 export const PATCH = route(async (req: Request, { params }: { params: Promise<{ id: string }> }) => {
-  await requireAdmin();
-  await setTestimonial((await params).id, (await body(req)).status);
+  const me = await requirePerm("content");
+  const { status } = await body(req);
+  await setTestimonial((await params).id, status);
+  await record(me, status === "PUBLISHED" ? "Menampilkan testimoni" : "Menyembunyikan testimoni");
 });

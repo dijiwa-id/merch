@@ -8,7 +8,7 @@ let ctx = await browser.newContext({ reducedMotion: "reduce" });
 const api = async (path, method, data) => { const r = await ctx.request.fetch(`${base}/api/v1/${path}`, { method, data }); if (!r.ok()) throw new Error(`${path} ${r.status()} ${await r.text()}`); return r.json(); };
 const brief = { segment: "UMKM", budget: 15_000_000, qty: 200, targetDate: new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10) };
 
-const open = ["/login", "/signup", "/onboarding", "/ops/login", "/tidak-ada"];
+const open = ["/login", "/signup", "/onboarding", "/ops/login", "/ops/activate?token=x", "/tidak-ada"];
 const problems = [], links = new Set();
 async function visit(path, width, expected = 200) {
   const page = await ctx.newPage(), say = (m) => problems.push(`${width} ${path}: ${m}`);
@@ -61,7 +61,7 @@ await check();
 // Tim memakai sesi browser sendiri: satu browser hanya punya satu peran.
 ctx = await browser.newContext({ reducedMotion: "reduce" });
 await api("ops/login", "POST", { password: process.env.ADMIN_PASSWORD || process.env.OPS_PASSWORD });
-const ops = ["/ops/overview", "/ops/overview/finance", "/ops/overview/operations", "/ops/finance", "/ops/finance/laba-rugi", "/ops/finance/neraca", "/ops/finance/arus-kas", "/ops/finance/laba-pesanan", "/ops/finance/pajak", "/ops/settings/tax", "/ops/finance/jurnal?p=year", "/ops/orders", "/ops/queue", "/ops/preflight", "/ops/qc-dispatch", "/ops/inventory", "/ops/customers", "/ops/content", "/ops/content/legal", "/ops/content/guide", "/ops/content/gallery", "/ops/content/layout", "/ops/testimonials", "/ops/services", "/ops/settings"];
+const ops = ["/ops/overview", "/ops/overview/finance", "/ops/overview/operations", "/ops/board", "/ops/board/orders", "/ops/board?task=new", "/ops/team", "/ops/team/roles", "/ops/team/activity", "/ops/account", "/ops/finance", "/ops/finance/laba-rugi", "/ops/finance/neraca", "/ops/finance/arus-kas", "/ops/finance/laba-pesanan", "/ops/finance/pajak", "/ops/settings/tax", "/ops/finance/jurnal?p=year", "/ops/orders", "/ops/queue", "/ops/preflight", "/ops/qc-dispatch", "/ops/inventory", "/ops/inventory/new", "/ops/inventory?state=deleted", "/ops/customers", "/ops/content", "/ops/content/legal", "/ops/content/guide", "/ops/content/gallery", "/ops/content/layout", "/ops/testimonials", "/ops/services", "/ops/settings"];
 await all(ops);
 await check();
 problems.push(...dead.filter(Boolean));

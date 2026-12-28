@@ -167,7 +167,8 @@ const POSES: Record<string, Pose> = {
   jar: { yaw: -0.3, pitch: 0.2 },
   cup: { yaw: -0.35, pitch: 0.24 },
   coffeebag: { yaw: -0.42, pitch: 0.12 },
-  soap: { yaw: -0.5, pitch: 0.3 },
+  // Dari kanan, supaya simpul pita tidak menutupi huruf pertama.
+  soap: { yaw: 0.4, pitch: 0.3 },
   stamp: { yaw: -0.62, pitch: 0.3 },
   slice: { yaw: -0.45, pitch: 0.2 },
   mailer: { yaw: -0.55, pitch: 0.28 },

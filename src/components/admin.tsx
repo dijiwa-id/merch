@@ -69,7 +69,7 @@ export function SkuForm({ sku, fields, initial, copy }: { sku: Sku; fields: Fiel
   const { busy, error, run } = useAction();
   const router = useRouter();
   const [v, setV] = useState(initial);
-  const [code, setCode] = useState("");
+  const [code, setCode] = useState(""), [stock, setStock] = useState("");
   const [saved, setSaved] = useState(!copy);
   const [photo, setPhoto] = useState("");
   const [shows, setShows] = useState(false);
@@ -92,11 +92,12 @@ export function SkuForm({ sku, fields, initial, copy }: { sku: Sku; fields: Fiel
 
   return (
     <form className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]" onSubmit={(e) => { e.preventDefault(); run(async () => {
-      if (copy) { const { id } = await api<{ id: string }>(`ops/skus/${sku.id}/copy`, "POST", { ...v, code }); setSaved(true); router.push(`/ops/inventory/${id}`); router.refresh(); return; }
+      if (copy) { const { id } = await api<{ id: string }>(`ops/skus/${sku.id}/copy`, "POST", { ...v, code, stock }); setSaved(true); router.push(`/ops/inventory/${id}`); router.refresh(); return; }
       await api(`ops/skus/${sku.id}`, "PUT", v); setSaved(true); router.refresh();
     }); }}>
       <div className="card space-y-6 p-5 sm:p-7">
         {copy && <label className="block"><span className="label">Kode produk baru</span><input className="field font-mono" required minLength={2} maxLength={32} pattern="[a-z0-9][a-z0-9\-]*" title="Huruf kecil, angka, dan tanda hubung" value={code} onChange={(e) => setCode(e.target.value)} /><span className="mt-1.5 block text-xs text-ink-soft">Huruf kecil, angka, dan tanda hubung. Tidak bisa diubah lagi.</span></label>}
+        {copy && <label className="block"><span className="label">Stok awal (pcs, opsional)</span><input type="number" className="field font-mono" min={0} max={1_000_000} step={1} value={stock} onChange={(e) => { setStock(e.target.value); setSaved(false); }} /><span className="mt-1 block text-xs text-ink-soft">Barang yang sudah dimiliki, dinilai dengan harga dasar. Kosongkan kalau stoknya tidak dilacak atau barangnya baru akan dibeli.</span></label>}
         <Fields fields={fields} value={v} onChange={set} />
         {error && <Notice>{error}</Notice>}
         <div className="sticky bottom-0 -mx-5 -mb-5 rounded-b-[28px] border-t border-sand-200 bg-white p-5 sm:-mx-7 sm:-mb-7 sm:px-7"><button className="btn" disabled={busy || saved}>{busy ? "Menyimpan…" : saved ? "Tersimpan" : copy ? "Buat produk" : "Simpan perubahan"}</button></div>
@@ -187,4 +188,10 @@ export function ServiceCard({ s, usage, children }: { s: ServiceView; usage: str
       )}
     </article>
   );
+}
+
+/** Hapus atau pulihkan produk; server menolak kalau masih ada stok atau pesanan berjalan. */
+export function SkuTrash({ id, name, deleted }: { id: string; name: string; deleted: boolean }) {
+  const { busy, error, run } = useAction(), router = useRouter();
+  return <div className="space-y-2"><button type="button" className={deleted ? "btn" : "btn-line !text-bad"} disabled={busy} onClick={() => (deleted || confirm(`Hapus ${name} dari inventory dan katalog? Riwayat pesanan dan stoknya tetap tersimpan.`)) && run(async () => { await api(`ops/skus/${id}`, deleted ? "PATCH" : "DELETE"); if (!deleted) router.push("/ops/inventory"); router.refresh(); })}>{busy ? "Memproses…" : deleted ? "Pulihkan produk" : "Hapus produk"}</button>{error && <Notice>{error}</Notice>}</div>;
 }

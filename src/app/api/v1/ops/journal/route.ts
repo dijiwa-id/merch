@@ -3,10 +3,10 @@ import { csv } from "@/lib/csv";
 import { route } from "@/lib/http";
 import { journal, syncLedger } from "@/lib/ledger";
 import { today } from "@/lib/pricing";
-import { requireAdmin } from "@/lib/session";
+import { requirePerm } from "@/lib/session";
 
 export const GET = route(async (req: Request) => {
-  await requireAdmin();
+  await requirePerm("finance");
   await syncLedger();
   const q = Object.fromEntries(new URL(req.url).searchParams), { from, to } = periodOf(q, today()), account = q.account && q.account in ACCOUNTS ? q.account : null;
   return csv(`jurnal-${from}-${to}`, [["Nomor", "Tanggal", "Keterangan", "Kode akun", "Akun", "Debit", "Kredit"],

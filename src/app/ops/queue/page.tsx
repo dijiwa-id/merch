@@ -1,15 +1,15 @@
-import { Shell, opsNav } from "@/components/ui";
+import { Shell } from "@/components/ui";
 import { query } from "@/lib/db";
 import { catalog, opsOrders } from "@/lib/orders";
-import { opsPage } from "@/lib/session";
+import { staffPage } from "@/lib/session";
 import { STATUS_LABEL, tanggal } from "@/lib/types";
 
 export const metadata = { title: "Antrean mesin" };
 export default async function Queue() {
-  const role = await opsPage();
+  const me = await staffPage("production");
   const [machines, { capacity }, orders] = await Promise.all([query<{ technique: string; name: string; daily_capacity: number }>("SELECT * FROM machines ORDER BY name"), catalog(), opsOrders(["DP_PAID", "PREFLIGHT", "PRODUCTION"])]);
   return (
-    <Shell title="Antrean mesin" nav={opsNav(role)} meta="Diurutkan dari tanggal acara terdekat.">
+    <Shell title="Antrean mesin" staff={me} meta="Diurutkan dari tanggal acara terdekat.">
       <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
         {machines.map((m) => {
           const days = capacity[m.technique]!.backlog / m.daily_capacity;

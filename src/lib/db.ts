@@ -21,7 +21,8 @@ async function connect(): Promise<Db> {
     const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
     // Tanpa pendengar ini, koneksi menganggur yang diputus server database mematikan proses Node.
     pool.on("error", (e) => console.error("PostgreSQL", e.message));
-    exec = (sql) => pool.query(sql);
+    // Satu kiriman adalah satu transaksi: proses lain yang menyala bersamaan menunggu, bukan ikut membuat tabel yang sama.
+    exec = (sql) => pool.query(`SELECT pg_advisory_xact_lock(7300);\n${sql}`);
     db = {
       query: async (sql, params) => (await pool.query(sql, params)).rows,
       async tx(fn) {

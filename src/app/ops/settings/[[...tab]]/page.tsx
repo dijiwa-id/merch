@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "@/components/Link";
 import { SettingRow } from "@/components/actions";
-import { ADMIN_NAV, Notice, Shell, Tabs } from "@/components/ui";
+import { Notice, Shell, Tabs } from "@/components/ui";
 import { query } from "@/lib/db";
 import { catalog } from "@/lib/orders";
 import { getContent } from "@/lib/cms";
@@ -9,7 +9,7 @@ import { TaxForm } from "@/components/tax";
 import { NO_TAX } from "@/lib/tax";
 import { savedTax } from "@/lib/taxes";
 import { waktu } from "@/lib/types";
-import { adminPage } from "@/lib/session";
+import { staffPage } from "@/lib/session";
 
 export const metadata = { title: "Pengaturan" };
 const TABS = [{ href: "/ops/settings", label: "Kapasitas mesin" }, { href: "/ops/settings/packaging", label: "Kemasan" }, { href: "/ops/settings/tax", label: "Pajak" }, { href: "/ops/settings/security", label: "Keamanan & sesi" }];
@@ -37,8 +37,8 @@ async function Taxes() {
 const Security = () => (
   <section className="card max-w-3xl space-y-5 p-5 sm:p-7">
     <h2 className="font-serif text-2xl font-semibold">Keamanan & sesi</h2>
-    {process.env.ADMIN_PASSWORD ? <Notice tone="ok">Kata sandi super admin terpisah dari kata sandi tim ops.</Notice> : <Notice tone="warn">Kata sandi super admin belum dipisah, jadi semua staf ops punya akses penuh. Isi ADMIN_PASSWORD di berkas .env server, lalu jalankan ulang.</Notice>}
-    <p className="text-sm leading-relaxed text-ink-muted">Sesi berakhir sendiri setelah 12 jam. Keluar kalau komputer dipakai bersama. Kunci pembayaran dan AI diatur di <Link href="/ops/services" className="font-semibold text-amber underline underline-offset-4">Layanan</Link>.</p>
+    {process.env.ADMIN_PASSWORD ? <Notice tone="ok">Kata sandi pemilik terpisah dari kata sandi tim bersama.</Notice> : <Notice tone="warn">Kata sandi pemilik belum dipisah, jadi siapa pun yang tahu kata sandi tim bersama punya akses CEO. Isi ADMIN_PASSWORD di berkas .env server, lalu jalankan ulang.</Notice>}
+    <p className="text-sm leading-relaxed text-ink-muted">Sesi berakhir sendiri setelah 12 jam. Keluar kalau komputer dipakai bersama. Akun anggota, hak akses, dan catatan aktivitas ada di <Link href="/ops/team" className="font-semibold text-amber underline underline-offset-4">Tim & peran</Link>, khusus CEO. Kunci pembayaran dan AI diatur di <Link href="/ops/services" className="font-semibold text-amber underline underline-offset-4">Layanan</Link>.</p>
   </section>
 );
 const Panel = ({ title, note, children }: { title: string; note: string; children: React.ReactNode }) => (
@@ -46,11 +46,11 @@ const Panel = ({ title, note, children }: { title: string; note: string; childre
 );
 
 export default async function Settings({ params }: { params: Promise<{ tab?: string[] }> }) {
-  await adminPage();
+  const me = await staffPage("settings");
   const current = ["/ops/settings", ...((await params).tab ?? [])].join("/");
   if (!TABS.some((t) => t.href === current)) notFound();
   return (
-    <Shell title="Pengaturan" nav={ADMIN_NAV}>
+    <Shell title="Pengaturan" staff={me}>
       <Tabs label="Bagian pengaturan" tabs={TABS} current={current} />
       {current === TABS[0]!.href ? <Machines /> : current === TABS[1]!.href ? <Packaging /> : current === TABS[2]!.href ? <Taxes /> : <Security />}
     </Shell>

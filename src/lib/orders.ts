@@ -1,4 +1,5 @@
 import "server-only";
+import { followOrder, planOrder } from "./tasks.ts";
 import { randomUUID } from "node:crypto";
 import { suited } from "./concepts.ts";
 import { query, tx, type Tx } from "./db.ts";
@@ -10,7 +11,7 @@ import { addDays, earliestDate, inStock, quote, today, unitsToProduce, type Capa
 import { getTax, savedTax } from "./taxes.ts";
 import { isEditable, type Design, type Order, type Packaging, type PublicSku, type Sku, type Status, type Technique } from "./types.ts";
 
-export const publicSku = ({ base_hpp: _b, margin_pct: _m, publish_price: _p, vendor: _v, avg_cost: _a, reject_buffer_pct: _r, stock: _s, min_stock: _n, techniques, sizes, ...s }: Sku): PublicSku =>
+export const publicSku = ({ base_hpp: _b, margin_pct: _m, publish_price: _p, vendor: _v, avg_cost: _a, reject_buffer_pct: _r, stock: _s, min_stock: _n, deleted_at: _d, techniques, sizes, ...s }: Sku): PublicSku =>
   ({ ...s, soldOut: !inStock({ ...s, reject_buffer_pct: _r, stock: _s } as Sku, s.moq), techniques: techniques.map((t) => t.code), sizes: sizes.map((x) => x.label) });
 
 export async function catalog(t: Tx = { query }) {
@@ -208,17 +209,17 @@ export async function reorder(id: string, userId: string) {
 }
 
 /** Satu-satunya jalur perpindahan status setelah proof dikunci. `false` berarti status sudah berubah lebih dulu. */
-export async function move(t: Tx, id: string, from: Status, to: Status, note: string | null = null, fileId: string | null = null) {
+export async function move(t: Tx, id: string, from: Status, to: Status, note: string | null = null, fileId: string | null = null, by: string | null = null) {
   const rows = await t.query("UPDATE orders SET status=$3 WHERE id=$1 AND status=$2 RETURNING id", [id, from, to]);
   if (!rows.length) return false;
-  await t.query("INSERT INTO order_events (order_id,status,note,file_id) VALUES ($1,$2,$3,$4)", [id, to, note, fileId]);
-  if (to === "DP_PAID") await takeStock(t, id);
+  await t.query("INSERT INTO order_events (order_id,status,note,file_id,actor) VALUES ($1,$2,$3,$4,$5)", [id, to, note, fileId, by]);
+  if (to === "DP_PAID") { await takeStock(t, id); await planOrder(t, id); } else await followOrder(t, id, to);
   return true;
 }
 
-const OPS_NEXT: Partial<Record<Status, Status>> = { DP_PAID: "PREFLIGHT", PREFLIGHT: "PRODUCTION", PRODUCTION: "QC_APPROVED", FINAL_PAID: "DISPATCHED", DISPATCHED: "DONE" };
+export const OPS_NEXT: Partial<Record<Status, Status>> = { DP_PAID: "PREFLIGHT", PREFLIGHT: "PRODUCTION", PRODUCTION: "QC_APPROVED", FINAL_PAID: "DISPATCHED", DISPATCHED: "DONE" };
 
-export async function opsAdvance(id: string, b: { to: unknown; note?: unknown; tracking?: unknown; fileId?: string | null }) {
+export async function opsAdvance(id: string, b: { to: unknown; note?: unknown; tracking?: unknown; fileId?: string | null; by?: string }) {
   return tx(async (t) => {
     const [o] = await t.query<{ status: Status }>("SELECT status FROM orders WHERE id=$1 FOR UPDATE", [uuid(id)]);
     if (!o) throw new HttpError(404, "Pesanan tidak ditemukan.");
@@ -231,7 +232,7 @@ export async function opsAdvance(id: string, b: { to: unknown; note?: unknown; t
     }
     if (to === "QC_APPROVED" && !b.fileId) throw new HttpError(400, "Unggah minimal satu foto QC.");
     if (to === "DISPATCHED") await t.query("UPDATE orders SET tracking_number=$2 WHERE id=$1", [id, text(b.tracking, 80, "Nomor resi", 4)]);
-    await move(t, id, o.status, to, note || null, b.fileId ?? null);
+    await move(t, id, o.status, to, note || null, b.fileId ?? null, b.by ?? null);
     return to;
   });
 }
@@ -250,5 +251,6 @@ export async function opsOrders(where: Status[] | { id: string }): Promise<OpsOr
     query<Proof & { order_id: string }>("SELECT order_id,item_id,mockup_url,print_file_url,qa_score,qa_flags,created_at FROM design_proofs WHERE order_id = ANY($1) AND is_locked", [ids])]);
   return orders.map((o) => ({ ...o, ...(contacts.find((c) => c.id === o.id) as any), units: o.items.map((i) => unitsToProduce(skus.find((s) => s.id === i.sku.id)!, o.qty)), proofs: proofs.filter((p) => p.order_id === o.id) }));
 }
-export type Event = { status: Status; note: string | null; file_id: string | null; created_at: Date };
-export const eventsOf = (id: string) => query<Event>("SELECT status,note,file_id,created_at FROM order_events WHERE order_id=$1 ORDER BY id", [id]);
+export const orderNumber = async (id: string) => (await query<{ order_number: string }>("SELECT order_number FROM orders WHERE id=$1", [id]))[0]?.order_number;
+export type Event = { status: Status; note: string | null; file_id: string | null; actor: string | null; created_at: Date };
+export const eventsOf = (id: string) => query<Event>("SELECT status,note,file_id,actor,created_at FROM order_events WHERE order_id=$1 ORDER BY id", [id]);

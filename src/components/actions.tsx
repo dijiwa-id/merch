@@ -40,7 +40,7 @@ export function CopyLink() {
   return <button className="btn-line" onClick={() => copy(location.href).then(() => setDone(true), () => prompt("Salin tautan ini:", location.href))}>{done ? "Tautan tersalin" : "Salin tautan lacak"}</button>;
 }
 
-const Password = ({ name, label, fresh }: { name: string; label: string; fresh?: boolean }) => (
+export const Password = ({ name, label, fresh }: { name: string; label: string; fresh?: boolean }) => (
   <label className="block"><span className="label">{label}</span><input name={name} type="password" className="field" required minLength={8} maxLength={200} autoComplete={fresh ? "new-password" : "current-password"} /></label>
 );
 /** Satu form untuk masuk, mengganti, dan mengatur ulang kata sandi; `next` dibuka setelah berhasil. */
@@ -82,9 +82,10 @@ export function ResetLink({ id, phone, name }: { id: string; phone: string; name
 export function LoginForm() {
   const { busy, error, run } = useAction();
   return (
-    <form className="card w-full max-w-sm space-y-4 p-7" onSubmit={(e) => { e.preventDefault(); const password = new FormData(e.currentTarget).get("password"); run(async () => { await api("ops/login", "POST", { password } as object); location.assign("/ops"); }); }}>
+    <form className="card w-full max-w-sm space-y-4 p-7" onSubmit={(e) => { e.preventDefault(); const data = Object.fromEntries(new FormData(e.currentTarget)); run(async () => { await api("ops/login", "POST", data); location.assign("/ops"); }); }}>
       <h1 className="font-serif text-3xl font-semibold">Control Tower</h1>
-      <label className="block"><span className="label">Kata sandi tim</span><input name="password" type="password" className="field" required autoComplete="current-password" /></label>
+      <label className="block"><span className="label">Email</span><input name="email" type="email" className="field" maxLength={254} autoComplete="username" /><span className="mt-1 block text-xs text-ink-soft">Kosongkan kalau memakai kata sandi pemilik atau kata sandi bersama.</span></label>
+      <label className="block"><span className="label">Kata sandi</span><input name="password" type="password" className="field" required autoComplete="current-password" /></label>
       {error && <Notice>{error}</Notice>}
       <button className="btn w-full" disabled={busy}>{busy ? "Memeriksa…" : "Masuk"}</button>
     </form>

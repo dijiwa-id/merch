@@ -1,12 +1,13 @@
 import { ResetLink } from "@/components/actions";
-import { ADMIN_NAV, Shell } from "@/components/ui";
+import { Shell } from "@/components/ui";
 import { query } from "@/lib/db";
-import { adminPage } from "@/lib/session";
+import { can } from "@/lib/roles";
+import { staffPage } from "@/lib/session";
 import { rupiah, tanggal, type Profile } from "@/lib/types";
 
 export const metadata = { title: "Pelanggan" };
 export default async function Customers() {
-  await adminPage();
+  const me = await staffPage("customers");
   // shortcut: 500 pelanggan terbaru tanpa pencarian, tambahkan pencarian saat daftarnya lebih panjang.
   const rows = await query<Profile & { id: string; consent_at: Date; terms_version: string | null; account: boolean; orders: number; locked: number; paid: number }>(
     `SELECT u.id, u.name, u.phone, u.email, u.company, u.address, u.consent_at, u.terms_version, u.password_hash IS NOT NULL AS account,
@@ -15,7 +16,7 @@ export default async function Customers() {
       (SELECT COALESCE(SUM(p.amount),0) FROM payments p LEFT JOIN orders o ON o.id=p.order_id WHERE p.status='PAID' AND COALESCE(o.user_id,p.user_id)=u.id) AS paid
      FROM users u WHERE u.consent_at IS NOT NULL ORDER BY u.consent_at DESC LIMIT 500`);
   return (
-    <Shell title="Pelanggan" nav={ADMIN_NAV} meta="Semua yang sudah mengisi data diri, termasuk yang belum jadi memesan.">
+    <Shell title="Pelanggan" staff={me} meta="Semua yang sudah mengisi data diri, termasuk yang belum jadi memesan.">
       {rows.length === 0 ? <p className="card p-10 text-center text-sm text-ink-muted">Belum ada pelanggan.</p> : (
         <div className="card overflow-x-auto"><table className="w-full min-w-3xl text-sm">
           <thead className="border-b border-sand-200 bg-sand-50"><tr>{["Pelanggan", "Kontak", "Alamat", "Pesanan", "Sudah dibayar", "Terdaftar", "Atur ulang kata sandi"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
@@ -27,7 +28,7 @@ export default async function Customers() {
               <td className="td whitespace-nowrap">{u.locked} dikunci, {u.orders - u.locked} draf</td>
               <td className="td whitespace-nowrap font-mono">{rupiah(u.paid)}</td>
               <td className="td whitespace-nowrap">{tanggal(new Date(u.consent_at).toISOString())}{u.terms_version && <span className="block text-xs text-ink-muted">Setuju S&K <span className="font-mono">{u.terms_version}</span></span>}</td>
-              <td className="td">{u.account && <ResetLink id={u.id} phone={u.phone} name={u.name} />}</td>
+              <td className="td">{u.account && can(me, "customers:edit") && <ResetLink id={u.id} phone={u.phone} name={u.name} />}</td>
             </tr>
           ))}</tbody>
         </table></div>

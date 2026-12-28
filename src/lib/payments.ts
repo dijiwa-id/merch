@@ -32,6 +32,7 @@ export async function startPayment(orderId: string, origin: string) {
   if (o && (await syncPayments({ orderId }))) return `/orders/${orderId}`;
   const kind = o?.status === "PROOF_LOCKED" ? "DP" : o?.status === "QC_APPROVED" ? "FINAL" : null;
   if (!o || !kind) throw new HttpError(409, "Belum ada tagihan yang bisa dibayar untuk pesanan ini.");
+  if (kind === "DP" && (await query("SELECT 1 FROM order_items i JOIN skus s ON s.id=i.sku_id WHERE i.order_id=$1 AND s.deleted_at IS NOT NULL LIMIT 1", [orderId])).length) throw new HttpError(409, "Salah satu produk di pesanan ini sudah tidak tersedia. Hubungi kami untuk pilihan penggantinya.");
   const dp = Math.ceil(o.total_price / 2), dpPpn = Math.round((o.ppn * dp) / o.total_price);
 
   // Tautan Snap berlaku 22 jam; sesudah itu dibuat tagihan baru.

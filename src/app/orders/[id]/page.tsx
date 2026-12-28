@@ -8,7 +8,7 @@ import { isUuid } from "@/lib/http";
 import { cancelCost } from "@/lib/legal";
 import { approvalOf, eventsOf, getOrder, proofsOf } from "@/lib/orders";
 import { syncPayments, type Payment } from "@/lib/payments";
-import { getUser, opsRole } from "@/lib/session";
+import { getUser, getStaff } from "@/lib/session";
 import { testimonialOf } from "@/lib/testimonials";
 import { STATUSES, STATUS_LABEL, TECHNIQUE_LABEL, isEditable, printed, rupiah, tanggal, thumbOf } from "@/lib/types";
 
@@ -19,7 +19,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const { id } = await params;
   if (!isUuid(id)) notFound();
   // Halaman ini memakai menu pelanggan; tim punya halaman detailnya sendiri.
-  if (await opsRole()) redirect(`/ops/orders/${id}`);
+  if (await getStaff()) redirect(`/ops/orders/${id}`);
   await syncPayments({ orderId: id });
   const o = await getOrder(id).catch(() => notFound());
   const [user, events, proofs, payments] = await Promise.all([getUser(), eventsOf(id), proofsOf(id), query<Payment>("SELECT * FROM payments WHERE order_id=$1 AND status='PAID' ORDER BY paid_at", [id])]);

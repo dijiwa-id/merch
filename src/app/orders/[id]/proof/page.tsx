@@ -6,7 +6,8 @@ import { STATEMENTS } from "@/lib/content";
 import { isUuid } from "@/lib/http";
 import { approvalOf, catalog, getOrder, proofsOf } from "@/lib/orders";
 import { PASS_SCORE } from "@/lib/preflight";
-import { getUser, opsRole } from "@/lib/session";
+import { getUser, getStaff } from "@/lib/session";
+import { can } from "@/lib/roles";
 import { CREST_LABEL, FONT_LABEL, PATTERN_LABEL, TECHNIQUE_LABEL, printed, rupiah, tanggal, waktu } from "@/lib/types";
 
 type Props = { params: Promise<{ id: string }> };
@@ -24,7 +25,7 @@ export default async function ProofSheet({ params }: Props) {
   const o = (await load(id)) ?? notFound();
   const [proofs, approval, user, { packagings }, { documents: company }] = await Promise.all([proofsOf(id), approvalOf(id), getUser(), catalog(), getContent()]);
   if (!proofs.length) notFound();
-  const at = new Date(proofs[0]!.created_at).toISOString(), owner = user?.id === o.user_id || !!(await opsRole()),
+  const at = new Date(proofs[0]!.created_at).toISOString(), owner = user?.id === o.user_id || can(await getStaff(), "orders", "finance", "qc"),
     // Ketentuan panjang dari CMS tidak muat bersama persetujuan di satu lembar A4.
     long = JSON.stringify(approval.terms?.items ?? []).length > 2400, pages = o.items.length + (long ? 2 : 1);
   const sheet = (n: number) => ({ title: "Final Proof", number: o.order_number, company, page: [n, pages] as [number, number] });

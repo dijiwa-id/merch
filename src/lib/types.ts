@@ -19,12 +19,12 @@ export type Sku = {
   segments: Record<Segment, number>;
   surface: string | null; tintable: boolean;
   moq: number; /** Harga dasar dari vendor atau biaya sendiri. */ base_hpp: number; margin_pct: number; /** 0 = dihitung dari margin. */ publish_price: number; vendor: string; /** Rata-rata harga beli stok yang ada. */ avg_cost: number | null; reject_buffer_pct: number;
-  print_area_spec: PrintArea; lead_time_days: number; is_active: boolean;
+  print_area_spec: PrintArea; lead_time_days: number; is_active: boolean; deleted_at?: Date | null;
   /** Kode berkas model 3D. */ model: string; /** Alamat GLB unggahan; null = model bawaan. */ model_file: string | null; image: string | null;
   /** null = tidak dilacak. */ stock: number | null; min_stock: number;
 };
 /** SKU tanpa angka biaya: satu-satunya bentuk yang boleh sampai ke browser pelanggan. */
-export type PublicSku = Omit<Sku, "base_hpp" | "margin_pct" | "publish_price" | "vendor" | "avg_cost" | "reject_buffer_pct" | "stock" | "min_stock" | "techniques" | "sizes"> & {
+export type PublicSku = Omit<Sku, "base_hpp" | "margin_pct" | "publish_price" | "vendor" | "avg_cost" | "reject_buffer_pct" | "stock" | "min_stock" | "deleted_at" | "techniques" | "sizes"> & {
   techniques: Technique[]; sizes: string[]; soldOut: boolean;
 };
 export const thumbOf = (s: Pick<Sku, "model" | "image">) => s.image ?? `/thumbs/${s.model}.webp`;

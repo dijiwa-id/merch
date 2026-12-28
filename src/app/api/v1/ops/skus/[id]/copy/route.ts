@@ -1,9 +1,12 @@
 import { body, route } from "@/lib/http";
 import { copySku } from "@/lib/inventory";
-import { requireAdmin } from "@/lib/session";
+import { requirePerm } from "@/lib/session";
+import { record } from "@/lib/staff";
 
 export const POST = route(async (req: Request, { params }: { params: Promise<{ id: string }> }) => {
-  await requireAdmin();
+  const me = await requirePerm("inventory:edit");
   const b = await body(req);
-  return copySku((await params).id, b.code, b);
+  const out = await copySku((await params).id, b.code, b, b.stock);
+  await record(me, "Menambah produk", b.name);
+  return out;
 });

@@ -1,7 +1,7 @@
 import { getContent, termsVersion } from "@/lib/cms";
 import { STATEMENTS } from "@/lib/content";
 import { saveImage } from "@/lib/files";
-import { HttpError, phone, route, text, uuid } from "@/lib/http";
+import { form, HttpError, phone, route, text, uuid } from "@/lib/http";
 import { getOrder, lockProof } from "@/lib/orders";
 import { notify } from "@/lib/notify";
 import { requireUser } from "@/lib/session";
@@ -14,7 +14,7 @@ export const POST = route(async (req: Request, { params }: { params: Promise<{ i
   const order = await getOrder(id);
   if (order.user_id !== user.id) throw new HttpError(404, "Pesanan tidak ditemukan.");
   if (!isEditable(order.status)) throw new HttpError(409, "Final Proof sudah dikunci.");
-  const f = await req.formData();
+  const f = await form(req);
   if (STATEMENTS.some((s) => f.get(s.name) !== "yes")) throw new HttpError(400, "Setujui semua pernyataan dulu.");
   const content = await getContent(), { documents: { terms }, legal } = content, version = termsVersion(content);
   if (f.get("version") !== version) throw new HttpError(409, "Ketentuan baru saja diperbarui. Muat ulang halaman, lalu baca dan setujui lagi.");

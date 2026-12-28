@@ -1,8 +1,13 @@
+import { CATEGORIES } from "@/lib/accounts";
 import { createBill } from "@/lib/bills";
 import { body, route } from "@/lib/http";
-import { requireAdmin } from "@/lib/session";
+import { rupiah } from "@/lib/types";
+import { requirePerm } from "@/lib/session";
+import { record } from "@/lib/staff";
 
 export const POST = route(async (req: Request) => {
-  await requireAdmin();
-  return createBill(await body(req));
+  const me = await requirePerm("finance:edit");
+  const b = await body(req), out = await createBill(b);
+  await record(me, "Mencatat transaksi", `${CATEGORIES[b.category as keyof typeof CATEGORIES]?.label ?? ""} ${b.vendor ?? ""} ${rupiah(Number(b.amount) || 0)}`.trim());
+  return out;
 });

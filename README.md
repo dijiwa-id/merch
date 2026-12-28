@@ -32,6 +32,7 @@ docker compose ps          # app harus "healthy"
 - Harga asli: salin `db/seed.json` dari komputer Anda ke folder `db/` di VPS **sebelum** perintah `up` pertama. Setelah produk terisi, harga hanya berubah lewat `/ops/inventory`.
 - `PAYMENT_SIMULATE=1` membuat siapa pun bisa menandai tagihan lunas. Hanya untuk demo.
 - Memperbarui: `git pull && docker compose up -d --build`. Tabel database menyesuaikan sendiri.
+- Sesudah masuk dengan `ADMIN_PASSWORD`, buat akun tiap anggota di `/ops/team` lalu kirim tautan undangannya (berlaku 24 jam, sekali pakai). `OPS_PASSWORD` adalah kata sandi bersama tim produksi dan bisa dimatikan di halaman yang sama. Pakai minimal 12 karakter untuk keduanya.
 - Cadangan: `docker compose exec db pg_dump -U dijiwa dijiwa > cadangan.sql`, ditambah volume `files` (unggahan dan kunci enkripsi).
 - Catatan galat: `docker compose logs -f app`.
 
@@ -56,7 +57,9 @@ node scripts/proof.mjs http://localhost:3000                     # piksel desain
 - Pelanggan mendaftar di `/signup` atau di langkah pertama onboarding, lalu masuk di `/login` dengan email dan kata sandi. Lupa kata sandi: tim membuat tautan 24 jam di `/ops/customers`, lalu mengirimnya ke WhatsApp terdaftar.
 - Harga, MOQ, dan kapasitas mesin di `db/seed.json` adalah **angka contoh**. Seed hanya mengisi SKU baru. Spesifikasi, vendor, harga dasar, harga publish, margin, MOQ, dan stok produk diubah di `/ops/inventory`; kapasitas mesin dan harga kemasan di `/ops/settings`.
 - Satu browser hanya punya satu peran. Masuk ke `/ops` mengakhiri sesi pelanggan di browser itu, dan sebaliknya; untuk mencoba keduanya bersamaan, pakai jendela penyamaran.
-- `ADMIN_PASSWORD` membuka semua halaman `/ops`. `OPS_PASSWORD` hanya antrean, preflight, dan QC, kecuali `ADMIN_PASSWORD` kosong.
+- Hak akses mengikuti peran di `/ops/team`: CEO (semua), Finance, Operasional, dan Produksi, atau peran buatan sendiri. `ADMIN_PASSWORD` selalu masuk sebagai CEO; `OPS_PASSWORD` masuk sebagai Produksi, kecuali `ADMIN_PASSWORD` kosong.
+- Tugas standar di `/ops/board` dibuat otomatis saat DP lunas dan ikut maju bersama status pesanan.
+- Produk yang dihapus di `/ops/inventory` bisa dipulihkan; stoknya harus nol dan tidak dipakai pesanan berjalan.
 - Gambar AI di Studio butuh `GEMINI_API_KEY`, `OPENAI_API_KEY`, atau `ANTHROPIC_API_KEY`. Harga paket kredit dan biaya per gambar ada di `src/lib/credits.ts` dan masih **angka contoh**.
 - **Pembukuan** (`/ops/finance`) berpasangan dan terisi sendiri dari pembayaran, stok, dan pesanan; pembelian, biaya, dan modal dicatat admin. DP adalah kewajiban; penjualan diakui saat barang dikirim. HPP memakai biaya standar yang dibekukan saat proof dikunci, lalu disesuaikan ke nota vendor saat biaya pesanan ditutup. Persediaan memakai rata-rata bergerak. Jurnal tidak pernah diubah; pembatalan membuat jurnal balik. Belum ada tutup buku dan jurnal pembatalan pesanan.
 - **Pajak** diatur di `/ops/settings/tax` dan mati sampai admin mengaktifkannya. Harga di inventory sebelum PPN; pelanggan selalu melihat harga termasuk PPN. PPN dibekukan saat proof dikunci dan dibagi ke DP dan pelunasan. Rekap per masa pajak ada di `/ops/finance/pajak`. Faktur pajak, setoran, dan SPT tetap dibuat di Coretax. Minta akuntan memeriksa pengaturannya sebelum dipakai.

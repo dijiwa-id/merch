@@ -89,10 +89,11 @@ export async function systemChecks(): Promise<Check[]> {
   const [files] = await query<{ n: number }>("SELECT COUNT(*)::int AS n FROM files");
   const writable = await access(DATA_DIR, constants.W_OK).then(() => true, () => false);
   const https = !!e.SITE_URL && URL.canParse(e.SITE_URL) && new URL(e.SITE_URL).protocol === "https:";
+  const strong = !!e.ADMIN_PASSWORD && [e.ADMIN_PASSWORD, e.OPS_PASSWORD ?? ""].every((p) => !p || p.length >= 12);
   return [
     { name: "Database", state: db ? "ok" : "bad", note: db ? `PostgreSQL ${db.v} ${e.DATABASE_URL ? "di server terpisah" : "tertanam (PGlite), untuk satu server"}, menjawab dalam ${db.ms} ms` : "Tidak menjawab" },
     { name: "Penyimpanan berkas", state: writable ? "ok" : "bad", note: writable ? `${files!.n} berkas di disk server` : "Folder data tidak bisa ditulis" },
     { name: "Alamat situs", state: https ? "ok" : "warn", note: https ? new URL(e.SITE_URL!).host : "SITE_URL di .env belum berisi alamat https. Tautan pembayaran dan reset kata sandi bisa mengarah ke alamat yang salah" },
-    { name: "Kata sandi super admin", state: e.ADMIN_PASSWORD ? "ok" : "warn", note: e.ADMIN_PASSWORD ? "Terpisah dari tim ops" : "ADMIN_PASSWORD di .env kosong, jadi semua staf ops bisa mengganti kunci pembayaran" },
+    { name: "Kata sandi pemilik", state: strong ? "ok" : "warn", note: e.ADMIN_PASSWORD && !strong ? "ADMIN_PASSWORD atau OPS_PASSWORD kurang dari 12 karakter, terlalu mudah ditebak" : e.ADMIN_PASSWORD ? "Terpisah dari kata sandi bersama" : "ADMIN_PASSWORD di .env kosong, jadi siapa pun yang tahu kata sandi bersama bisa mengganti kunci pembayaran" },
   ];
 }

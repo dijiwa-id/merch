@@ -68,7 +68,7 @@ export async function saveSku(id: string, raw: unknown) {
   await checkModel(v.model_file);
   await tx(async (t) => {
     const [old] = await t.query<Sku>("SELECT * FROM skus WHERE id=$1 FOR UPDATE", [uuid(id)]);
-    if (!old) throw new HttpError(404, "Produk tidak ditemukan.");
+    if (!old || old.deleted_at) throw new HttpError(404, "Produk tidak ditemukan atau sudah dihapus.");
     const area = (a: Values) => ["width_mm", "height_mm", "bleed_mm", "min_dpi", "focus_mm"].map((k) => a[k] ?? 0).join();
     if (area(old.print_area_spec) !== area(v.print_area_spec)) {
       const [{ n } = { n: 0 }] = await t.query<{ n: number }>("SELECT COUNT(DISTINCT o.id)::int AS n FROM orders o JOIN order_items i ON i.order_id=o.id WHERE i.sku_id=$1 AND o.status NOT IN ('DRAFT','DESIGNING','DISPATCHED','DONE')", [id]);
@@ -84,15 +84,41 @@ export async function saveSku(id: string, raw: unknown) {
 }
 
 /** Produk baru memakai model 3D produk asalnya sampai admin mengunggah model sendiri. */
-export async function copySku(from: string, code: unknown, raw: unknown) {
-  const v = parse(raw), key = text(code, 32, "Kode", 2);
+export async function copySku(from: string, code: unknown, raw: unknown, stock: unknown = "") {
+  const v = parse(raw), opening = stock === "" || stock == null ? null : int(Number(stock), 0, 1_000_000, "Stok awal"), key = text(code, 32, "Kode", 2);
   await checkModel(v.model_file);
   if (!/^[a-z0-9][a-z0-9-]*$/.test(key)) throw new HttpError(400, "Kode hanya boleh huruf kecil, angka, dan tanda hubung.");
   const [src] = await query<{ model: string }>("SELECT model FROM skus WHERE id=$1", [uuid(from)]);
   if (!src) throw new HttpError(404, "Produk asal tidak ditemukan.");
-  const [row] = await query<{ id: string }>(`INSERT INTO skus (code,model,${COLS.join(",")}) VALUES ($1,$2,${COLS.map((_, i) => `$${i + 3}`).join(",")}) ON CONFLICT (code) DO NOTHING RETURNING id`, [key, src.model, ...params(v)]);
-  if (!row) throw new HttpError(409, `Kode ${key} sudah dipakai.`);
+  return tx(async (t) => {
+  const [row] = await t.query<{ id: string }>(`INSERT INTO skus (code,model,${COLS.join(",")}) VALUES ($1,$2,${COLS.map((_, i) => `$${i + 3}`).join(",")}) ON CONFLICT (code) DO NOTHING RETURNING id`, [key, src.model, ...params(v)]);
+  if (!row) throw new HttpError(409, `Kode ${key} sudah dipakai, termasuk oleh produk yang sudah dihapus.`);
+  if (opening !== null) await changeStock(t, row.id, opening, "OPEN", "Stok awal produk baru");
   return row;
+  });
+}
+
+/** Menghapus dari inventory dan katalog tanpa menghilangkan riwayat. Stok bernilai harus dikeluarkan dulu supaya neraca tetap benar. */
+export async function deleteSku(id: string) {
+  return tx(async (t) => {
+    const [s] = await t.query<Sku>("SELECT * FROM skus WHERE id=$1 FOR UPDATE", [uuid(id)]);
+    if (!s || s.deleted_at) throw new HttpError(404, "Produk tidak ditemukan atau sudah dihapus.");
+    if (s.stock) throw new HttpError(409, s.stock > 0 ? `Masih ada stok ${s.stock} pcs. Catat sebagai barang keluar dulu, lalu hapus.` : `Stok masih minus ${-s.stock} pcs. Catat barang masuknya dulu, lalu hapus.`);
+    // Draf dinaikkan lebih dulu: menunggu klien yang sedang mengunci proof, supaya pesanannya ikut terhitung di bawah.
+    await t.query("UPDATE orders SET rev=rev+1 WHERE status IN ('DRAFT','DESIGNING') AND id IN (SELECT order_id FROM order_items WHERE sku_id=$1)", [id]);
+    // Pesanan terkunci yang tidak pernah dibayar berhenti menahan setelah 3 hari; startPayment menolak DP-nya sesudah produk dihapus.
+    const [{ n } = { n: 0 }] = await t.query<{ n: number }>(`SELECT COUNT(DISTINCT o.id)::int AS n FROM orders o JOIN order_items i ON i.order_id=o.id WHERE i.sku_id=$1 AND o.status NOT IN ('DRAFT','DESIGNING','DISPATCHED','DONE')
+      AND (o.status<>'PROOF_LOCKED' OR EXISTS (SELECT 1 FROM order_events e WHERE e.order_id=o.id AND e.created_at > NOW() - INTERVAL '3 days') OR EXISTS (SELECT 1 FROM payments p WHERE p.order_id=o.id AND p.status='PENDING' AND p.created_at > NOW() - INTERVAL '1 day'))`, [id]);
+    if (n) throw new HttpError(409, `Masih dipakai ${n} pesanan yang berjalan atau baru dikunci klien. Matikan "Dijual di katalog" dulu, lalu hapus setelah semuanya terkirim.`);
+    await t.query("UPDATE skus SET deleted_at=NOW(), is_active=FALSE, stock=NULL WHERE id=$1", [id]);
+    return s.name;
+  });
+}
+/** Kembali ke inventory, tetapi belum dijual sampai diperiksa lagi. */
+export async function restoreSku(id: string) {
+  const [s] = await query<{ name: string }>("UPDATE skus SET deleted_at=NULL WHERE id=$1 AND deleted_at IS NOT NULL RETURNING name", [uuid(id)]);
+  if (!s) throw new HttpError(404, "Produk terhapus tidak ditemukan.");
+  return s.name;
 }
 
 export type StockMove = { id: number; delta: number; balance: number; unit_cost: number; kind: string; note: string; order_id: string | null; order_number: string | null; created_at: Date };
@@ -111,7 +137,7 @@ export async function changeStock(t: Tx, id: string, delta: number, kind: string
 export async function adjustStock(id: string, b: Values) {
   const kind = oneOf(b.kind, ["OUT", "COUNT", "OFF"], "Jenis perubahan");
   await tx(async (t) => {
-    const [s] = await t.query<{ stock: number | null }>("SELECT stock FROM skus WHERE id=$1 FOR UPDATE", [uuid(id)]);
+    const [s] = await t.query<{ stock: number | null }>("SELECT stock FROM skus WHERE id=$1 AND deleted_at IS NULL FOR UPDATE", [uuid(id)]);
     if (!s) throw new HttpError(404, "Produk tidak ditemukan.");
     if (kind === "OFF") {
       if (s.stock) await changeStock(t, id, -s.stock, "OFF", "Berhenti dilacak");

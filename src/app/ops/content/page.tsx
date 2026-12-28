@@ -1,17 +1,17 @@
 import Link from "@/components/Link";
 import { PublishBar } from "@/components/admin";
-import { ADMIN_NAV, Shell } from "@/components/ui";
+import { Shell } from "@/components/ui";
 import { contentRows } from "@/lib/cms";
 import { SECTIONS, type SectionId } from "@/lib/content";
-import { adminPage } from "@/lib/session";
+import { staffPage } from "@/lib/session";
 import { tanggal } from "@/lib/types";
 
 export const metadata = { title: "Konten situs" };
 export default async function ContentPage() {
-  await adminPage();
+  const me = await staffPage("content");
   const rows = await contentRows();
   return (
-    <Shell title="Konten situs" nav={ADMIN_NAV} meta="Ubah bagian mana pun, periksa di pratinjau, lalu terbitkan sekaligus.">
+    <Shell title="Konten situs" staff={me} meta="Ubah bagian mana pun, periksa di pratinjau, lalu terbitkan sekaligus.">
       <PublishBar pending={rows.filter((r) => r.draft).length} />
       <ul className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">{(Object.keys(SECTIONS) as SectionId[]).map((id) => {
         const r = rows.find((x) => x.section === id);

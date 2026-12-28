@@ -1,8 +1,8 @@
 import { TestimonialStatus } from "@/components/actions";
 import { Stars } from "@/components/Testimonials";
-import { ADMIN_NAV, Shell } from "@/components/ui";
+import { Shell } from "@/components/ui";
 import { query } from "@/lib/db";
-import { adminPage } from "@/lib/session";
+import { staffPage } from "@/lib/session";
 import type { Testimonial } from "@/lib/testimonials";
 import { tanggal } from "@/lib/types";
 
@@ -10,11 +10,11 @@ export const metadata = { title: "Testimoni" };
 const LABEL = { PENDING: "Menunggu diperiksa", PUBLISHED: "Tampil", HIDDEN: "Disembunyikan" };
 
 export default async function Page() {
-  await adminPage();
+  const me = await staffPage("content");
   // shortcut: 200 testimoni terbaru tanpa halaman berikutnya, tambahkan saat daftarnya lebih panjang.
   const rows = await query<Testimonial>("SELECT * FROM testimonials ORDER BY status='PENDING' DESC, created_at DESC, id LIMIT 200");
   return (
-    <Shell title="Testimoni" nav={ADMIN_NAV} meta="Beranda menampilkan 3 yang terbaru. Testimoni asli selalu didahulukan dari contoh.">
+    <Shell title="Testimoni" staff={me} meta="Beranda menampilkan 3 yang terbaru. Testimoni asli selalu didahulukan dari contoh.">
       {rows.length === 0 ? <p className="card p-10 text-center text-sm text-ink-muted">Belum ada testimoni.</p> : (
         <ul className="card divide-y divide-sand-200">{rows.map((t) => (
           <li key={t.id} className="flex flex-wrap items-start justify-between gap-5 p-5">

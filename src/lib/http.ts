@@ -8,6 +8,9 @@ export class HttpError extends Error {
 /** Membungkus route handler: HttpError jadi JSON, sisanya dicatat dan disamarkan. */
 export const route = <A extends unknown[]>(fn: (...args: A) => Promise<unknown>) => async (...args: A): Promise<Response> => {
   try {
+    // Browser menandai permintaan dari situs lain, termasuk subdomain tetangga yang cookie-nya ikut terkirim. Midtrans dan alat server tidak mengirim tanda ini.
+    const req = args[0];
+    if (req instanceof Request && req.method !== "GET" && /^(cross-site|same-site)$/.test(req.headers.get("sec-fetch-site") ?? "")) throw new HttpError(403, "Permintaan dari situs lain ditolak.");
     const out = await fn(...args);
     return out instanceof Response ? out : Response.json(out ?? { ok: true });
   } catch (e) {
@@ -22,6 +25,7 @@ export const body = async (req: Request): Promise<Record<string, any>> => {
   const v = await req.json().catch(() => null);
   return v && typeof v === "object" && !Array.isArray(v) ? v : bad("Isi permintaan tidak valid.");
 };
+export const form = (req: Request) => req.formData().catch(() => bad("Isi unggahan tidak valid."));
 /** Alamat situs untuk tautan keluar. Di belakang proxy, `req.url` berisi localhost, dan header Host bisa dipalsukan. */
 export const origin = (req: Request) => (process.env.SITE_URL ? new URL(process.env.SITE_URL).origin : new URL(req.url).origin);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -31,7 +35,8 @@ export const int = (v: unknown, min: number, max: number, name: string) =>
   Number.isInteger(v) && (v as number) >= min && (v as number) <= max ? (v as number) : bad(`${name} harus antara ${min.toLocaleString("id-ID")} dan ${max.toLocaleString("id-ID")}.`);
 export const oneOf = <T extends string>(v: unknown, list: readonly T[], name: string): T => (list.includes(v as T) ? (v as T) : bad(`${name} tidak valid.`));
 export const text = (v: unknown, max: number, name: string, min = 0) => {
-  const s = typeof v === "string" ? v.trim() : bad(`${name} tidak valid.`);
+  // Karakter nol tidak bisa disimpan PostgreSQL.
+  const s = typeof v === "string" && !v.includes("\0") ? v.trim() : bad(`${name} tidak valid.`);
   return s.length >= min && s.length <= max ? s : bad(`${name} harus ${min}-${max} karakter.`);
 };
 /** Nomor telepon dalam bentuk internasional; awalan 0, 62, atau 8 dianggap Indonesia. */

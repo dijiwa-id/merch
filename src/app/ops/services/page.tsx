@@ -1,10 +1,10 @@
 import { headers } from "next/headers";
 import { CopyText, ServiceCard } from "@/components/admin";
-import { ADMIN_NAV, Notice, Shell } from "@/components/ui";
+import { Notice, Shell } from "@/components/ui";
 import { query } from "@/lib/db";
 import { payMode } from "@/lib/payments";
 import { serviceViews, systemChecks } from "@/lib/services";
-import { adminPage } from "@/lib/session";
+import { staffPage } from "@/lib/session";
 import { tanggal } from "@/lib/types";
 
 export const metadata = { title: "Layanan" };
@@ -12,7 +12,7 @@ const MODE = { live: "Produksi, menerima uang asli", sandbox: "Sandbox, uang tid
 const TONE = { ok: "bg-ok", warn: "bg-amber", bad: "bg-bad" }, WORD = { ok: "Baik", warn: "Perlu perhatian", bad: "Bermasalah" };
 
 export default async function Services() {
-  await adminPage();
+  const me = await staffPage("services");
   const [checks, images, [paid], h] = await Promise.all([
     systemChecks(),
     query<{ model: string; n: number }>("SELECT model, COUNT(*)::int AS n FROM ai_images WHERE created_at > NOW() - INTERVAL '30 days' GROUP BY model"),
@@ -22,7 +22,7 @@ export default async function Services() {
   const site = process.env.SITE_URL && URL.canParse(process.env.SITE_URL) ? new URL(process.env.SITE_URL).origin : `http://${h.get("host")}`;
   const usage = (id: string) => (id === "midtrans" ? `${MODE[mode]}. ${paid?.at ? `Pembayaran terakhir ${tanggal(new Date(paid.at).toISOString())}.` : "Belum ada pembayaran."}` : images.find((i) => i.model === id) ? `${images.find((i) => i.model === id)!.n} gambar dalam 30 hari.` : null);
   return (
-    <Shell title="Layanan" nav={ADMIN_NAV} meta="Semua sambungan ke luar dan kesehatan sistem di satu tempat. Perubahan langsung berlaku.">
+    <Shell title="Layanan" staff={me} meta="Semua sambungan ke luar dan kesehatan sistem di satu tempat. Perubahan langsung berlaku.">
       <dl className="mb-6 grid gap-4 sm:grid-cols-3">{[["Layanan tersambung", `${views.filter((v) => v.on).length} dari ${views.length}`], ["Mode pembayaran", { live: "Produksi", sandbox: "Sandbox", simulated: "Simulasi", off: "Belum aktif" }[mode]], ["Sistem", checks.some((c) => c.state === "bad") ? "Bermasalah" : checks.some((c) => c.state === "warn") ? "Perlu perhatian" : "Baik"]].map(([k, v]) => <div key={k} className="card !rounded-3xl p-5"><dt className="text-sm text-ink-muted">{k}</dt><dd className="mt-1 font-serif text-3xl font-semibold lining-nums">{v}</dd></div>)}</dl>
       {!process.env.ADMIN_PASSWORD && <div className="mb-6"><Notice tone="warn">Siapa pun yang tahu kata sandi ops bisa mengganti kunci pembayaran di sini. Pisahkan dulu dengan mengisi ADMIN_PASSWORD di berkas .env server.</Notice></div>}
       {groups.map((g) => (

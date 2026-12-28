@@ -1,18 +1,19 @@
 import Link from "@/components/Link";
-import { ADMIN_NAV, Shell } from "@/components/ui";
+import { Shell } from "@/components/ui";
 import { DashTabs, MonthBars, PeriodBar, Ranked, Stat, range } from "@/components/report";
 import { SEGMENT_NAME, lastMonths, pct, periodOf, profit } from "@/lib/accounts";
 import { query } from "@/lib/db";
 import { balances, monthly, orderCosts, syncLedger } from "@/lib/ledger";
 import { today } from "@/lib/pricing";
 import { taxReport } from "@/lib/taxes";
-import { adminPage } from "@/lib/session";
+import { can } from "@/lib/roles";
+import { staffPage } from "@/lib/session";
 import { SEGMENTS, rupiah } from "@/lib/types";
 
 export const metadata = { title: "Ringkasan bisnis" };
 const day = (c: string) => `(${c} AT TIME ZONE 'Asia/Jakarta')::date`;
 export default async function Overview({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await adminPage();
+  const me = await staffPage("overview");
   await syncLedger();
   const now = today(), p = periodOf(await searchParams, now), months = lastMonths(now, 6);
   const counts = (r: { from: string; to: string }) => query<{ customers: number; deals: number; worth: number }>(
@@ -23,15 +24,15 @@ export default async function Overview({ searchParams }: { searchParams: Promise
     query<{ name: string; n: number; orders: number }>(`SELECT s.name, SUM(o.qty)::int AS n, COUNT(DISTINCT o.id)::int AS orders FROM order_items i JOIN orders o ON o.id=i.order_id JOIN skus s ON s.id=i.sku_id
       WHERE o.id IN (SELECT order_id FROM order_events WHERE status='DP_PAID' AND ${day("created_at")} BETWEEN $1 AND $2) GROUP BY s.id ORDER BY n DESC, s.name LIMIT 6`, [p.from, p.to]),
     counts(p), counts(p.before),
-    query<{ extra: number; due: number; low: number; late: number }>(`SELECT (SELECT COUNT(*)::int FROM payments WHERE status='EXTRA') AS extra, (SELECT COUNT(*)::int FROM bills WHERE paid_on IS NULL AND void_on IS NULL AND due_date <= $1::date + 7) AS due,
-      (SELECT COUNT(*)::int FROM skus WHERE is_active AND (stock <= min_stock OR stock < moq)) AS low, (SELECT COUNT(*)::int FROM orders WHERE status NOT IN ('DRAFT','DESIGNING','PROOF_LOCKED','DISPATCHED','DONE') AND target_date < $1::date) AS late`, [now]),
+    query<{ extra: number; due: number; low: number; late: number; tasks: number }>(`SELECT (SELECT COUNT(*)::int FROM payments WHERE status='EXTRA') AS extra, (SELECT COUNT(*)::int FROM bills WHERE paid_on IS NULL AND void_on IS NULL AND due_date <= $1::date + 7) AS due,
+      (SELECT COUNT(*)::int FROM skus WHERE is_active AND (stock <= min_stock OR stock < moq)) AS low, (SELECT COUNT(*)::int FROM orders WHERE status NOT IN ('DRAFT','DESIGNING','PROOF_LOCKED','DISPATCHED','DONE') AND target_date < $1::date) AS late, (SELECT COUNT(*)::int FROM tasks WHERE NOT archived AND status<>'DONE' AND due_date < $1::date) AS tasks`, [now]),
     taxReport(now),
   ]);
   const a = profit(cur), b = profit(was);
-  const tasks = ([[todo!.late, "pesanan melewati tanggal tiba", "/ops/overview/operations"], [todo!.extra, "pembayaran dobel harus dikembalikan", "/ops/overview/finance"], [todo!.due, "utang vendor jatuh tempo dalam 7 hari", "/ops/overview/finance"], [taxes.length, "setoran pajak belum dicatat", "/ops/finance/pajak"], [todo!.low, "produk stoknya menipis", "/ops/overview/operations"]] as const).filter(([n]) => n);
+  const tasks = ([[todo!.late, "pesanan melewati tanggal tiba", "/ops/overview/operations", "operations"], [todo!.tasks, "tugas tim lewat tenggat", "/ops/board?late=1", "tasks"], [todo!.extra, "pembayaran dobel harus dikembalikan", "/ops/overview/finance", "finance"], [todo!.due, "utang vendor jatuh tempo dalam 7 hari", "/ops/overview/finance", "finance"], [taxes.length, "setoran pajak belum dicatat", "/ops/finance/pajak", "finance"], [todo!.low, "produk stoknya menipis", "/ops/overview/operations", "operations"]] as const).filter(([n, , , p]) => n && can(me, p));
   return (
-    <Shell title="Dashboard" nav={ADMIN_NAV} meta={`Ringkasan bisnis, ${range(p)}.`}>
-      <DashTabs current="/ops/overview" />
+    <Shell title="Dashboard" staff={me} meta={`Ringkasan bisnis, ${range(p)}.`}>
+      <DashTabs me={me} current="/ops/overview" />
       <PeriodBar path="/ops/overview" period={p} />
       <dl className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Penjualan" value={rupiah(a.revenue)} now={a.revenue} was={b.revenue} note="Diakui saat barang dikirim" />

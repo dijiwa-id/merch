@@ -5,7 +5,8 @@ import { query } from "@/lib/db";
 import { isUuid } from "@/lib/http";
 import { approvalOf, catalog, getOrder } from "@/lib/orders";
 import type { Payment } from "@/lib/payments";
-import { getUser, opsRole } from "@/lib/session";
+import { getUser, getStaff } from "@/lib/session";
+import { can } from "@/lib/roles";
 import { baseOf, rate } from "@/lib/tax";
 import { TECHNIQUE_LABEL, rupiah, tanggal, waktu } from "@/lib/types";
 
@@ -22,7 +23,7 @@ export default async function Invoice({ params }: Props) {
   const [o, buyer, user, { packagings }, { documents: company }] = await Promise.all([getOrder(p.order_id), approvalOf(p.order_id), getUser(), catalog(), getContent()]);
   const dp = p.kind === "DP", before = dp ? 0 : o.total_price - p.amount, left = o.total_price - before - p.amount, net = o.total_price - o.ppn, tax = o.ppn > 0 ? o.tax : null, at = new Date(p.paid_at!).toISOString();
   // Tautan pesanan bisa diteruskan ke orang lain: kontak lengkap hanya untuk pemiliknya dan tim.
-  const owner = user?.id === o.user_id || !!(await opsRole());
+  const owner = user?.id === o.user_id || can(await getStaff(), "orders", "finance");
   return (
     <Documents back={`/orders/${o.id}`} label="Unduh invoice PDF">
       <Sheet title="Invoice" number={`INV-${p.gateway_id}`} company={company} page={[1, 1]}>

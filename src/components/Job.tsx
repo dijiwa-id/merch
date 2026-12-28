@@ -1,10 +1,11 @@
-import type { OpsOrder } from "@/lib/orders";
+import { OPS_NEXT, type OpsOrder } from "@/lib/orders";
 import { PASS_SCORE } from "@/lib/preflight";
 import { TECHNIQUE_LABEL, tanggal } from "@/lib/types";
+import { can, stepPerm, type Staff } from "@/lib/roles";
 import { Advance } from "./actions";
 import { Badge } from "./ui";
 
-const Job = ({ o }: { o: OpsOrder }) => (
+const Job = ({ o, me }: { o: OpsOrder; me: Staff }) => (
   <article className="card grid gap-6 p-5 lg:grid-cols-[minmax(0,1fr)_320px]">
     <div>
       <div className="flex flex-wrap items-center gap-3"><h2 className="font-mono text-lg font-semibold">{o.order_number}</h2><Badge status={o.status} /><span className="text-sm text-ink-muted">Tiba sebelum {tanggal(o.target_date)}</span></div>
@@ -26,10 +27,10 @@ const Job = ({ o }: { o: OpsOrder }) => (
       </ul>
     </div>
     <div className="space-y-4 border-sand-200 max-lg:border-t max-lg:pt-5 lg:border-l lg:pl-6">
-      <address className="text-sm not-italic leading-relaxed"><strong>{o.contact_name}</strong>{o.contact_company && <><br />{o.contact_company}</>}<br />{o.contact_phone}{o.contact_email && <><br />{o.contact_email}</>}<br />{o.shipping_address}</address>
+      {can(me, "orders", "qc") && <address className="text-sm not-italic leading-relaxed"><strong>{o.contact_name}</strong>{o.contact_company && <><br />{o.contact_company}</>}<br />{o.contact_phone}{o.contact_email && <><br />{o.contact_email}</>}<br />{o.shipping_address}</address>}
       {o.tracking_number && <p className="text-sm">Resi <strong className="font-mono">{o.tracking_number}</strong></p>}
-      <Advance id={o.id} status={o.status} needsReason={o.proofs.some((p) => p.qa_score < PASS_SCORE)} />
+      {can(me, stepPerm(OPS_NEXT[o.status])) || !OPS_NEXT[o.status] ? <Advance id={o.id} status={o.status} needsReason={o.proofs.some((p) => p.qa_score < PASS_SCORE)} /> : <p className="text-sm text-ink-muted">Langkah berikutnya dikerjakan bagian lain.</p>}
     </div>
   </article>
 );
-export const Jobs = ({ orders, empty }: { orders: OpsOrder[]; empty: string }) => orders.length ? <div className="space-y-4">{orders.map((o) => <Job key={o.id + o.status} o={o} />)}</div> : <p className="card p-10 text-center text-sm text-ink-muted">{empty}</p>;
+export const Jobs = ({ orders, empty, me }: { orders: OpsOrder[]; empty: string; me: Staff }) => orders.length ? <div className="space-y-4">{orders.map((o) => <Job key={o.id + o.status} o={o} me={me} />)}</div> : <p className="card p-10 text-center text-sm text-ink-muted">{empty}</p>;

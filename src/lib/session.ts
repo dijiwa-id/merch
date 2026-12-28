@@ -1,9 +1,11 @@
 import "server-only";
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { query } from "./db.ts";
 import { HttpError, isUuid } from "./http.ts";
+import { ALL, can, cleanPerms, type Perm, type Staff } from "./roles.ts";
 import type { Profile } from "./types.ts";
 
 const USER = "djw_session";
@@ -12,11 +14,11 @@ const OPS = "djw_ops";
 const secure = () => (process.env.SITE_URL ? process.env.SITE_URL.startsWith("https:") : process.env.NODE_ENV === "production" && !process.env.PAYMENT_SIMULATE);
 const cookie = (maxAge: number) => ({ httpOnly: true, sameSite: "lax", path: "/", maxAge, secure: secure() }) as const;
 
-const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+export const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
 /** Cookie berisi token sesi akun, atau UUID tamu selama akun belum dibuat. Satu browser hanya punya satu peran: selama masuk sebagai tim, tidak ada pelanggan. */
 export async function getUser() {
-  if (await opsRole()) return null;
+  if (await getStaff()) return null;
   const value = (await cookies()).get(USER)?.value ?? "";
   const guest = isUuid(value);
   if (!guest && !/^[0-9a-f]{64}$/.test(value)) return null;
@@ -35,7 +37,7 @@ export async function startSession(userId: string) {
   await query("INSERT INTO sessions VALUES ($1,$2,NOW() + INTERVAL '30 days')", [sha(token), userId]);
   const jar = await cookies();
   jar.set(USER, token, cookie(30 * 86400));
-  jar.delete(OPS);
+  await opsLogout();
 }
 export async function endSession() {
   const jar = await cookies();
@@ -58,42 +60,46 @@ export const same = (a: string, b: string) => {
   const h = (s: string) => createHmac("sha256", "cmp").update(s).digest();
   return timingSafeEqual(h(a), h(b));
 };
-export type Role = "admin" | "ops";
-/** Tanpa ADMIN_PASSWORD, kata sandi ops memegang semua akses. Tiap peran ditandatangani dengan kata sandinya sendiri, jadi tim ops tidak bisa membuat cookie admin. */
+/** Kata sandi dari .env. Tanpa ADMIN_PASSWORD, kata sandi ops memegang semua akses. Tiap jenis ditandatangani dengan kata sandinya sendiri, jadi tim ops tidak bisa membuat cookie admin. */
+type Shared = "admin" | "ops";
 export const adminSecret = () => process.env.ADMIN_PASSWORD || process.env.OPS_PASSWORD || "";
-const secret = (role: Role) => (role === "admin" ? adminSecret() : process.env.OPS_PASSWORD || "");
-const sign = (role: Role, exp: string) => createHmac("sha256", secret(role)).update(`${role}:${exp}`).digest("hex");
+const secret = (role: Shared) => (role === "admin" ? adminSecret() : process.env.OPS_PASSWORD || "");
+const sign = (role: Shared, exp: string) => createHmac("sha256", secret(role)).update(`${role}:${exp}`).digest("hex");
+/** Pemilik server selalu bisa masuk, jadi salah mengatur peran tidak pernah mengunci semua orang di luar. */
+const OWNER: Staff = { id: null, name: "Pemilik", role: "CEO", perms: ALL };
+const sharedTeam = async (): Promise<Staff | null> => {
+  const [r] = await query<{ name: string; permissions: Perm[] }>("SELECT name, permissions FROM staff_roles WHERE shared LIMIT 1");
+  return r ? { id: null, name: "Tim (kata sandi bersama)", role: r.name, perms: cleanPerms(r.permissions) } : null;
+};
 
-export async function opsRole(): Promise<Role | null> {
-  const [role = "", exp = "", sig = ""] = ((await cookies()).get(OPS)?.value ?? "").split(".");
-  if ((role !== "admin" && role !== "ops") || !secret(role)) return null;
-  return Number(exp) > Date.now() && same(sig, sign(role, exp)) ? role : null;
+/** Anggota tim yang sedang masuk. Hak akses dibaca dari database tiap permintaan, jadi perubahan peran langsung berlaku. */
+export const getStaff = cache(async (): Promise<Staff | null> => {
+  const value = (await cookies()).get(OPS)?.value ?? "";
+  if (/^[0-9a-f]{64}$/.test(value)) {
+    const [s] = await query<{ id: string; name: string; role: string; code: string | null; permissions: Perm[] }>(
+      "SELECT s.id, s.name, r.name AS role, r.code, r.permissions FROM staff_sessions t JOIN staff s ON s.id=t.staff_id JOIN staff_roles r ON r.id=s.role_id WHERE t.token_hash=$1 AND t.expires_at>NOW() AND s.active", [sha(value)]);
+    return s ? { id: s.id, name: s.name, role: s.role, perms: s.code === "CEO" ? ALL : cleanPerms(s.permissions) } : null;
+  }
+  const [role = "", exp = "", sig = ""] = value.split(".");
+  if ((role !== "admin" && role !== "ops") || !secret(role) || !(Number(exp) > Date.now()) || !same(sig, sign(role, exp))) return null;
+  return role === "admin" ? OWNER : sharedTeam();
+});
+/** Untuk API: cukup salah satu hak yang disebut. */
+export async function requirePerm(...any: Perm[]) {
+  const me = await getStaff();
+  if (!me) throw new HttpError(401, "Sesi tim berakhir. Masuk lagi.");
+  if (!can(me, ...any)) throw new HttpError(403, "Peran Anda tidak punya akses untuk tindakan ini.");
+  return me;
 }
-export async function requireOps() {
-  if (!(await opsRole())) throw new HttpError(401, "Sesi ops berakhir. Masuk lagi.");
-}
-export const isAdmin = async () => (await opsRole()) === "admin";
-export async function requireAdmin() {
-  await requireOps();
-  if ((await opsRole()) !== "admin") throw new HttpError(403, "Hanya super admin yang bisa melakukan ini.");
+/** Untuk halaman /ops. Tanpa hak apa pun yang disebut berarti cukup masuk sebagai tim. */
+export async function staffPage(...any: Perm[]) {
+  const me = (await getStaff()) ?? redirect("/ops/login");
+  if (any.length && !can(me, ...any)) redirect("/ops/account?denied=1");
+  return me;
 }
 /** Halaman masuk, daftar, dan pesan milik pelanggan; tim yang sedang masuk dikembalikan ke dashboard. */
 export async function customerOnly() {
-  if (await opsRole()) redirect("/ops");
-}
-export async function opsPage() {
-  return (await opsRole()) ?? redirect("/ops/login");
-}
-export async function adminPage() {
-  if ((await opsPage()) !== "admin") redirect("/ops/queue");
-}
-
-/** Sesi admin saja tidak cukup untuk mengganti kunci pembayaran: kata sandinya diminta lagi. */
-export async function confirmAdmin(password: unknown) {
-  await requireAdmin();
-  const passed = attempt("confirm", 10);
-  if (typeof password !== "string" || !same(password, adminSecret())) throw new HttpError(403, "Kata sandi admin salah.");
-  passed();
+  if (await getStaff()) redirect("/ops");
 }
 
 const tries = new Map<string, number[]>();
@@ -102,23 +108,46 @@ export function attempt(key: string, max: number) {
   const since = Date.now() - 15 * 60_000;
   if (tries.size > 1000) for (const [k, v] of tries) if (v.at(-1)! < since) tries.delete(k);
   const recent = (tries.get(key) ?? []).filter((t) => t > since);
-  // shortcut: hitungan di memori satu proses tanpa batas per-IP, pindahkan ke Redis atau Nginx saat server lebih dari satu.
+  // shortcut: hitungan di memori satu proses, pindahkan ke Redis saat server lebih dari satu.
   if (recent.length >= max) throw new HttpError(429, "Terlalu banyak percobaan. Coba lagi 15 menit lagi.");
   tries.set(key, [...recent, Date.now()]);
   return () => { tries.delete(key); };
 }
+/** Batas ketat per alamat IP supaya orang lain tidak bisa mengunci akun Anda, ditambah batas longgar untuk tebakan dari banyak alamat. Caddy mengisi alamat asli di urutan terakhir. */
+export async function limit(key: string, max: number) {
+  const from = (await headers()).get("x-forwarded-for")?.split(",").at(-1)?.trim() ?? "";
+  const passed = attempt(`${key}|${from}`, max);
+  attempt(key, max * 10);
+  return passed;
+}
 
+/** Masuk dengan kata sandi dari .env: pemilik, atau tim bersama selama belum dimatikan CEO. */
 export async function opsLogin(password: string) {
   if (!adminSecret()) throw new HttpError(503, "OPS_PASSWORD belum diatur di server.");
-  const passed = attempt("ops", 20);
+  const passed = await limit("ops", 20);
   const role = (["admin", "ops"] as const).find((r) => secret(r) && same(password, secret(r)));
   if (!role) throw new HttpError(401, "Kata sandi salah.");
   passed();
+  if (role === "ops" && !(await sharedTeam())) throw new HttpError(403, "Kata sandi bersama sudah dimatikan. Masuk dengan email Anda.");
   await endSession();
+  await opsLogout();
   const exp = String(Date.now() + 12 * 3600_000);
   (await cookies()).set(OPS, `${role}.${exp}.${sign(role, exp)}`, cookie(12 * 3600));
 }
-export const opsLogout = async () => { (await cookies()).delete(OPS); };
+export async function startStaffSession(id: string) {
+  await endSession();
+  await opsLogout();
+  const token = randomBytes(32).toString("hex");
+  await query("DELETE FROM staff_sessions WHERE expires_at<NOW()");
+  await query("INSERT INTO staff_sessions VALUES ($1,$2,NOW() + INTERVAL '12 hours')", [sha(token), id]);
+  await query("UPDATE staff SET last_login=NOW() WHERE id=$1", [id]);
+  (await cookies()).set(OPS, token, cookie(12 * 3600));
+}
+export async function opsLogout() {
+  const jar = await cookies(), value = jar.get(OPS)?.value ?? "";
+  if (value) await query("DELETE FROM staff_sessions WHERE token_hash=$1", [sha(value)]);
+  jar.delete(OPS);
+}
 
-/** Halaman publik dengan ?preview=1 menampilkan draf, hanya untuk admin. */
-export const wantsDraft = async (q: Promise<{ preview?: string }>) => !!(await q).preview && (await isAdmin());
+/** Halaman publik dengan ?preview=1 menampilkan draf, hanya untuk pengelola konten. */
+export const wantsDraft = async (q: Promise<{ preview?: string }>) => !!(await q).preview && can(await getStaff(), "content");

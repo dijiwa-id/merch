@@ -1,12 +1,12 @@
 import Link from "@/components/Link";
 import { getContent } from "@/lib/cms";
-import { getUser, opsRole } from "@/lib/session";
+import { getUser, getStaff } from "@/lib/session";
 import { Menu } from "./Menu";
 import { Wordmark } from "./ui";
 
 export async function SiteHeader({ light, draft }: { light?: boolean; draft?: boolean }) {
   const { header } = await getContent(draft);
-  const staff = await opsRole(), member = !!(await getUser())?.profile;
+  const staff = await getStaff(), member = !!(await getUser())?.profile;
   const line = `btn-line ${light ? "!border-white/45 !bg-white/10 !text-white backdrop-blur-sm hover:!bg-white/25" : ""}`;
   return (
   <header className={`relative z-10 flex items-center justify-between gap-4 px-5 py-4 sm:px-10 sm:py-6 lg:px-14 ${light ? "text-white" : ""}`}>

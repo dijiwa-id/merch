@@ -175,6 +175,9 @@ assert.equal(rows.filter((r) => r[2].includes(`Penjualan ${view.order.order_numb
 ok(await admin(`ops/bills/${nota}`, "PATCH", { action: "void" })); ok(await admin(`ops/bills/${nota}`, "PATCH", { action: "void" }), 409);
 ok(await admin(`ops/orders/${id}/close-cost`)); ok(await admin(`ops/orders/${id}/close-cost`), 409);
 for (const path of ["/ops/overview", "/ops/overview/finance", "/ops/overview/operations", "/ops/finance/neraca"]) { const h = await lihat(path); assert.ok(h.includes("<h1") && !h.includes("idak seimbang"), path); }
+// Hanya penolakannya yang diuji di sini, supaya produk di data Anda tidak ikut nonaktif; hapus dan pulihkan diuji di inventory.test.ts.
+ok(await me(`ops/skus/${produk}`, "DELETE"), 401); if (process.env.ADMIN_PASSWORD) ok(await ops(`ops/skus/${produk}`, "DELETE"), 403);
+ok(await admin("ops/skus/00000000-0000-4000-8000-000000000000", "DELETE"), 404); ok(await admin(`ops/skus/${produk}`, "PATCH"), 404);
 for (const [path, method] of [["ops/services/midtrans", "PUT"], ["ops/services/midtrans", "DELETE"], ["ops/services/midtrans/test", "POST"]]) ok(await me(path, method, {}), 401);
 // Sesi admin tanpa kata sandi tidak cukup untuk menyentuh kunci layanan.
 ok(await admin("ops/services/n8n", "PUT", { N8N_WEBHOOK_URL: "https://x.test" }), 403); ok(await admin("ops/services/n8n", "DELETE", { password: "salah" }), 403);
@@ -215,6 +218,40 @@ ok(await admin(`orders/${id}/pay`), 403);
 assert.equal(await siapa(admin, `/orders/${id}`), `/ops/orders/${id}`, "tim tidak dibawa ke halaman pelanggan");
 assert.ok((await siapa(admin, `/ops/orders/${id}`)).includes("Jl. Contoh No. 1")); assert.equal(await siapa(client(), `/ops/orders/${id}`), "/ops/login");
 assert.ok(!(await siapa(client(), `/orders/${id}`)).includes("Jl. Contoh"), "alamat bocor lewat tautan lacak");
+// Peran: tiap orang masuk dengan akunnya sendiri, dan server menolak apa pun di luar hak perannya.
+if (process.env.ADMIN_PASSWORD) {
+  const cap = Date.now(), peran = Object.fromEntries([...(await siapa(admin, "/ops/team")).matchAll(/<option value="([0-9a-f-]{36})">([^<]+)<\/option>/g)].map((m) => [m[2], m[1]]));
+  assert.ok(peran.CEO && peran.Finance && peran.Operasional, "peran bawaan");
+  const anggota = async (role, n) => { const c = client(), email = `${n}${cap}@tim.id`, undangan = ok(await admin("ops/team", "POST", { name: `Uji ${n}`, email, role_id: peran[role] })), t = new URL(undangan.url).searchParams.get("token"); ok(await c("ops/activate", "POST", { token: t, password: "tim-rahasia-1" })); ok(await client()("ops/activate", "POST", { token: t, password: "tim-rahasia-2" }), 400); return Object.assign(c, { email, id: undangan.id }); };
+  const [ceo, uang, opr] = await Promise.all([anggota("CEO", "ceo"), anggota("Finance", "uang"), anggota("Operasional", "opr")]);
+  const buka = async (c, daftar) => { for (const [p, boleh] of Object.entries(daftar)) { const r = await siapa(c, p); assert.ok(boleh ? r.includes("<h1") : r === "/ops/account?denied=1", `${c.email} ${p}: ${r.slice(0, 80)}`); } };
+  await Promise.all([
+    buka(ceo, { "/ops/overview": 1, "/ops/overview/finance": 1, "/ops/overview/operations": 1, "/ops/team": 1, "/ops/team/roles": 1, "/ops/team/activity": 1, "/ops/services": 1, "/ops/board": 1 }),
+    buka(uang, { "/ops/overview": 1, "/ops/overview/finance": 1, "/ops/finance/pajak": 1, "/ops/orders": 1, "/ops/board": 1, "/ops/account": 1, "/ops/overview/operations": 0, "/ops/queue": 0, "/ops/inventory": 0, "/ops/customers": 0, "/ops/settings": 0, "/ops/services": 0, "/ops/team": 0 }),
+    buka(opr, { "/ops/overview/operations": 1, "/ops/queue": 1, "/ops/inventory": 1, "/ops/customers": 1, "/ops/board/orders": 1, "/ops/overview": 0, "/ops/overview/finance": 0, "/ops/finance": 0, "/ops/content": 0, "/ops/team": 0 })]);
+  for (const p of ["/ops/team", "/ops/board"]) assert.equal(await siapa(me, p), "/ops/login", "klien tidak bisa membuka halaman tim");
+  for (const [c, path, method, status] of [[uang, `ops/skus/${produk}`, "PUT", 403], [uang, "ops/team", "POST", 403], [uang, "ops/roles", "POST", 403], [uang, `ops/customers/${view.order.user_id}/reset`, "POST", 403], [opr, "ops/bills", "POST", 403], [opr, "ops/journal", "GET", 403], [opr, "ops/content", "POST", 403], [opr, "ops/settings/tax", "PUT", 403], [ops, "ops/team", "POST", 403], [me, "ops/tasks", "POST", 401], [uang, "ops/bills", "POST", 400], [opr, "ops/settings", "PATCH", 403]]) ok(await c(path, method, method === "GET" ? undefined : {}), status);
+  const biaya = "Penjualan sebelum PPN"; assert.ok((await siapa(uang, `/ops/orders/${id}`)).includes(biaya) && !(await siapa(opr, `/ops/orders/${id}`)).includes(biaya) && !(await siapa(ops, `/ops/orders/${id}`)).includes("Sisa tagihan"), "laba hanya untuk keuangan, tagihan bukan untuk produksi");
+  ok(await ceo("ops/services/n8n", "DELETE", { password: process.env.ADMIN_PASSWORD }), 403); ok(await ceo("ops/services/n8n", "DELETE", { password: "tim-rahasia-1" })); // diminta kata sandi orang itu sendiri
+  // Papan kerja: tugas standar sudah selesai bersama pesanan, dan perubahan tercatat atas nama orangnya.
+  const papan = await siapa(opr, `/ops/board?order=${id}`); assert.ok(papan.includes("Periksa berkas cetak") && papan.includes("Pastikan diterima"), "tugas standar");
+  const tugas = { title: `<b>Tugas</b> ${cap}`, kind: "PURCHASE", priority: "HIGH", due_date: "2026-01-01", order_id: id, assignee_id: "", checklist: [{ text: "Hubungi vendor", done: false }] }, kartu = ok(await opr("ops/tasks", "POST", tugas)).id;
+  ok(await opr("ops/tasks", "POST", { ...tugas, checklist: "x".repeat(9), due_date: "kapan" }), 400);
+  ok(await uang(`ops/tasks/${kartu}`, "PATCH", { status: "DOING" })); ok(await uang(`ops/tasks/${kartu}`, "PATCH", { status: "NGAWUR" }), 400); ok(await opr(`ops/tasks/${kartu}/comments`, "POST", { text: "Sudah dihubungi" }));
+  ok(await opr(`ops/tasks/${kartu}`, "PUT", { ...tugas, status: "DONE", rev: 1 }), 409); // versi lama
+  const isi = await siapa(uang, `/ops/board?task=${kartu}`); assert.ok(isi.includes("Sudah dihubungi") && isi.includes("Uji opr") && !isi.includes("<b>Tugas</b>"), "detail kartu");
+  const catatan = await siapa(ceo, "/ops/team/activity"); assert.ok(catatan.includes("Uji uang, Finance") && catatan.includes("Memindahkan tugas ke Dikerjakan"), "catatan aktivitas");
+  // Peran berubah langsung berlaku; anggota nonaktif langsung keluar; kata sandi bersama bisa dimatikan.
+  const baru = ok(await ceo("ops/roles", "POST", { name: `Konten ${cap}`, permissions: ["content", "team"] })).id, orang = uang.id;
+  ok(await ceo(`ops/team/${orang}`, "PATCH", { role_id: baru })); await buka(uang, { "/ops/content": 1, "/ops/finance": 0, "/ops/team": 0 });
+  ok(await ceo(`ops/roles/${baru}`, "PUT", { name: `Konten ${cap}`, permissions: ["orders"] })); await buka(uang, { "/ops/content": 0, "/ops/orders": 1 });
+  ok(await ceo(`ops/roles/${baru}`, "PUT", { name: `Konten ${cap}`, permissions: ["production"] })); for (const p of [`/ops/orders/${id}`, `/orders/${id}/proof`]) { const h = await siapa(uang, p); assert.ok(h.includes(view.order.order_number) && !/Jl\. Contoh|812 ?0000/.test(h), `alamat hanya untuk yang mengirim: ${p}`); }
+  ok(await ceo(`ops/roles/${baru}`, "DELETE"), 409); ok(await ceo(`ops/roles/${peran.CEO}`, "PUT", { name: "Bukan CEO", permissions: ["orders"] }), 404);
+  ok(await ceo(`ops/team/${orang}`, "PATCH", { active: false })); ok(await uang("ops/tasks", "POST", tugas), 401); ok(await uang("ops/login", "POST", { email: uang.email, password: "tim-rahasia-1" }), 401);
+  const hp2 = client(); ok(await hp2("ops/login", "POST", { email: opr.email, password: "tim-rahasia-1" })); ok(await opr("ops/account", "PUT", { current: "tim-rahasia-1", password: "tim-rahasia-9" })); ok(await hp2("ops/tasks", "POST", tugas), 401);
+  const salin = client(); Object.assign(salin.jar, opr.jar); ok(await opr("ops/logout")); ok(await salin("ops/tasks", "POST", tugas), 401);
+  ok(await ceo("ops/team/shared", "PUT", { on: false })); try { ok(await ops("ops/tasks", "POST", tugas), 401); ok(await client()("ops/login", "POST", { password: process.env.OPS_PASSWORD }), 403); } finally { ok(await admin("ops/team/shared", "PUT", { on: true })); }
+}
 const token = new URL(ok(await admin(`ops/customers/${view.order.user_id}/reset`)).url).searchParams.get("token");
 ok(await hp("auth/password", "PUT", { token: token.replace(/.$/, (c) => (c === "0" ? "1" : "0")), password: "reset-12345" }), 400);
 ok(await hp("auth/password", "PUT", { token, password: "reset-12345" }));

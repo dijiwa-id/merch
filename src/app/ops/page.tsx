@@ -1,2 +1,7 @@
 import { redirect } from "next/navigation";
-export default () => redirect("/ops/overview");
+import { homeOf } from "@/lib/roles";
+import { staffPage } from "@/lib/session";
+
+export default async function OpsHome() {
+  redirect(homeOf(await staffPage()));
+}
