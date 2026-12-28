@@ -1843,6 +1843,80 @@
    },
    "lead_time_days": 4,
    "tintable": true
+  },
+  {
+   "code": "photoframe",
+   "name": "Bingkai Foto Gantung MDF",
+   "category": "homeware",
+   "description": "MDF potong laser berpuncak lengkung, dua jendela foto, tali rami, dan bidang ukir untuk logo serta nama. Foto pada gambar hanya contoh; foto diisi sendiri.",
+   "techniques": [
+    {
+     "code": "LASER_ENGRAVE",
+     "hpp": 2000,
+     "setup_fee": 100000
+    }
+   ],
+   "sizes": [
+    {
+     "label": "9 × 21,5 cm",
+     "hpp": 0
+    }
+   ],
+   "segments": {
+    "WEDDING": 3,
+    "CORPORATE": 1,
+    "UMKM": 3
+   },
+   "surface": "#D9B07E",
+   "moq": 50,
+   "base_hpp": 15000,
+   "margin_pct": 40,
+   "reject_buffer_pct": 3,
+   "print_area_spec": {
+    "width_mm": 74,
+    "height_mm": 50,
+    "bleed_mm": 2,
+    "min_dpi": 300
+   },
+   "lead_time_days": 6,
+   "tintable": false
+  },
+  {
+   "code": "tray",
+   "name": "Nampan Kopi Kayu Jati",
+   "category": "homeware",
+   "description": "Jati utuh berbibir halus dengan ceruk cangkir Ø 8,2 cm dan bidang ukir di sampingnya.",
+   "techniques": [
+    {
+     "code": "LASER_ENGRAVE",
+     "hpp": 2000,
+     "setup_fee": 100000
+    }
+   ],
+   "sizes": [
+    {
+     "label": "24 × 11 cm",
+     "hpp": 0
+    }
+   ],
+   "segments": {
+    "WEDDING": 2,
+    "CORPORATE": 3,
+    "UMKM": 3
+   },
+   "surface": "#B07C52",
+   "moq": 50,
+   "base_hpp": 15000,
+   "margin_pct": 40,
+   "reject_buffer_pct": 3,
+   "print_area_spec": {
+    "width_mm": 100,
+    "height_mm": 60,
+    "bleed_mm": 2,
+    "min_dpi": 300
+   },
+   "lead_time_days": 8,
+   "tintable": false
   }
  ],
  "testimonials": [

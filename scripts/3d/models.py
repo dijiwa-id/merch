@@ -688,24 +688,27 @@ def pouch():
     return 1.6
 
 
+def rim(slab, mat):
+    """Give the cut edge of a slab its own material."""
+    import bmesh
+
+    bm = bmesh.new()
+    bm.from_mesh(slab.data)
+    edge = bm.copy()
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if abs(f.normal.y) < 0.97], context="FACES")
+    bmesh.ops.delete(edge, geom=[f for f in edge.faces if abs(f.normal.y) >= 0.97], context="FACES")
+    me = slab.data.copy()
+    bm.to_mesh(slab.data), edge.to_mesh(me)
+    me.materials.clear(), me.materials.append(material(mat))
+    bpy.context.collection.objects.link(bpy.data.objects.new("edge", me))
+
+
 def keychain():
     s, t = 5.8, 0.42
     o = rounded([(-s / 2, 0, 0.8), (s / 2, 0, 0.8), (s / 2, s, 0.8), (0.95, s, 0.35), (0.72, s + 1.15, 0.7), (-0.72, s + 1.15, 0.7), (-0.95, s, 0.35), (-s / 2, s, 0.8)], 10)
     hole = [(0.24 * cos(a), s + 0.55 - 0.24 * sin(a)) for a in (2 * pi * k / 24 for k in range(24))]
     slab = plate(o, t, "clear", 0.07, [hole], 4)
-    import bmesh
-
-    bm = bmesh.new()
-    bm.from_mesh(slab.data)
-    faces_ = [f for f in bm.faces if abs(f.normal.y) < 0.97]
-    edge = bm.copy()
-    bmesh.ops.delete(bm, geom=faces_, context="FACES")
-    edge.faces.ensure_lookup_table()
-    bmesh.ops.delete(edge, geom=[f for f in edge.faces if abs(f.normal.y) >= 0.97], context="FACES")
-    me = slab.data.copy()
-    bm.to_mesh(slab.data), edge.to_mesh(me)
-    me.materials.clear(), me.materials.append(material("clear_edge"))
-    bpy.context.collection.objects.link(bpy.data.objects.new("edge", me))
+    rim(slab, "clear_edge")
     p = flat_print(rect(5, 5, 0), -t / 2 - 0.012, 5, 5)
     move(p, (0, 0, s / 2))
     ring((0, 0, s + 0.95), 0.44, 0.07, "steel", (1, 0, 0), 32, 10)
@@ -1028,17 +1031,72 @@ def board():
 
 
 def wallet():
-    W, H = 10.4, 7.8
-    body = rect(W, H, 0.75, 10)
-    move(plate(body, 0.2, "base_leather", 0.06, res=3), (0, 0.24, H / 2))
-    for x, z, y, mat in ((0.3, 0.75, 0.09, "ivory"), (-0.2, 0.35, 0.0, "dark")):
-        move(plate(rect(8.5, 5.4, 0.32, 6), 0.08, mat, 0.02), (x, y, z + 4.9))
-    front = [p for p in rounded([(-W / 2, -H / 2, 0.75), (W / 2, -H / 2, 0.75), (W / 2, H / 2 - 1.5, 0.15), (1.6, H / 2 - 1.5, 0.5), (1.0, H / 2 - 2.35, 0.9), (-1.0, H / 2 - 2.35, 0.9), (-1.6, H / 2 - 1.5, 0.5), (-W / 2, H / 2 - 1.5, 0.15)], 9)]
-    move(plate(front, 0.2, "base_leather", 0.06, res=3), (0, -0.13, H / 2))
-    seam = [(-W / 2 + 0.32, 0, H - 1.7)] + [(p.x, 0, p.y + H / 2) for p in rounded([(-W / 2 + 0.32, H / 2, 0), (-W / 2 + 0.32, -H / 2 + 0.32, 0.5), (W / 2 - 0.32, -H / 2 + 0.32, 0.5), (W / 2 - 0.32, H / 2, 0)], 8)[1:-1]] + [(W / 2 - 0.32, 0, H - 1.7)]
-    stitches(resample([V(p) + V((0, -0.235, 0)) for p in seam], 0.1), (0, -1, 0), length=0.26, gap=0.12, r=0.035, mat="thread_tone", lift=0.01)
-    move(flat_print(rect(6, 3.2, 0), -0.242, 6, 3.2), (0, 0, 2.75))
-    return 1.4
+    """Card holder: three stepped slots sewn into one edge, the leather pressed out by the cards inside."""
+    W, H, r, skin = 10.4, 7.6, 0.7, 0.1
+    ease = lambda t: (lambda q: q * q * (3 - 2 * q))(min(1, max(0, t)))
+    wide = lambda z: W / 2 - r + math.sqrt(max(0, r * r - max(0, r - z, z - H + r) ** 2))
+    scoop = lambda x, depth, half: depth * (0.5 + 0.5 * cos(pi * min(1, abs(x) / half))) ** 0.8
+    tops = (lambda x: 4.9 - scoop(x, 0.8, 1.75), lambda x: 6.2 - scoop(x, 0.55, 1.75), lambda x: H - scoop(x, 0.4, 1.75))
+    swell = lambda x, z: ease((0.8 - math.hypot(max(0, 1.25 - W / 2 + abs(x)), max(0, 1.25 - z))) / 0.4)  # flat along the seam, raised where a card lies
+    face = lambda k, x, z: -(3 - k) * (skin + 0.1 * swell(x, z)) - (0.05 * swell(x, z) * cos(x * pi / W) * sin(pi * min(1, z / 4.9)) if k == 0 else 0)
+
+    def sheet(top, y, side):
+        cols, rows = [sin(pi / 2 * (2 * i / 64 - 1)) * 0.6 + (2 * i / 64 - 1) * 0.4 for i in range(65)], 34
+        c, verts = skin / 2, []
+        for j in range(rows + 1):
+            v = j / rows
+            v = 0.35 * (1 - cos(pi * v)) / 2 + 0.65 * v
+            for u in cols:
+                z = v * (top(u * W / 2) - c)
+                verts.append((u * wide(z), y(u * wide(z), z), z))
+        for a in (pi / 6 * k for k in range(1, 7)):  # over the turned edge
+            for u in cols:
+                z = top(u * W / 2) - c
+                x = u * wide(z)
+                verts.append((x, y(x, z) - side * c * (1 - cos(a)), z + c * sin(a)))
+        for deep in (0.15, 0.5, 1.1):  # and a little way down inside
+            for u in cols:
+                z = top(u * W / 2) - c - deep
+                x = u * wide(z)
+                verts.append((x, y(x, z) - side * skin, z))
+        n, m = len(cols), len(verts) // len(cols)
+        order = (lambda *q: q) if side < 0 else (lambda *q: q[::-1])
+        mesh("sheet", verts, [order(j * n + i, j * n + i + 1, (j + 1) * n + i + 1, (j + 1) * n + i) for j in range(m - 1) for i in range(n - 1)], "base_leather", angle=60)
+
+    for k, top in enumerate(tops):
+        sheet(top, lambda x, z, k=k: face(k, x, z), -1)
+    back = lambda x, z: skin + 0.1 * swell(x, z)
+    sheet(tops[2], back, 1)
+    front = lambda x, z: face(next((k for k, top in enumerate(tops) if z < top(x)), 2), x, z)
+
+    # One painted edge closes all layers, from corner to corner.
+    side = [(W / 2 - r + r * sin(a), H - r + r * cos(a)) for a in (pi / 2 * k / 12 for k in range(13))]
+    half = side + [(W / 2, z) for z in (H - r - 0.05 * k for k in range(1, int((H - 2 * r) / 0.05)))] + [(W / 2 - r + r * cos(a), r - r * sin(a)) for a in (pi / 2 * k / 12 for k in range(13))]
+    loop = half + [(-x, z) for x, z in half[::-1]]
+    rows = []
+    for i, (x, z) in enumerate(loop):
+        a, b = loop[max(i - 1, 0)], loop[min(i + 1, len(loop) - 1)]
+        out = V((b[1] - a[1], 0, a[0] - b[0])).normalized() * -1
+        y0, y1, thin = front(x, z), back(x, z), ease(min(i, len(loop) - 1 - i) / 5)
+        rows.append([V((x, (y0 + y1) / 2 - (y1 - y0 + 0.012) / 2 * cos(t), z)) + out * (0.07 * sin(t) * thin - 0.035 * cos(t) ** 8) for t in (pi * q / 10 for q in range(11))])
+    edge = mesh("edge", [p for row in rows for p in row], [(i * 11 + q, i * 11 + q + 1, (i + 1) * 11 + q + 1, (i + 1) * 11 + q) for i in range(len(rows) - 1) for q in range(10)], "base_edge", angle=60)
+    if sum(p.normal.x * p.center.x for p in edge.data.polygons) < 0:
+        edge.data.flip_normals()
+
+    # The seam runs all the way round, over every step, on both sides.
+    g = 0.27
+    ring_ = [(p.x, p.y) for p in rounded([(-W / 2 + g, g, r - g), (W / 2 - g, g, r - g), (W / 2 - g, H - g, r - g), (-W / 2 + g, H - g, r - g)], 10)]
+    path = [(p.x, p.y - (scoop(p.x, 0.4, 1.75) if p.y > H - g - 0.01 else 0)) for p in resample([V((x, z)) for x, z in ring_], 0.04, True)]
+    for y, n in ((front, -1), (back, 1)):
+        stitches([V((x, y(x, z), z)) for x, z in path], (0, n, 0), length=0.24, gap=0.1, r=0.034, mat="thread_tone", closed=True, lift=0.012)
+
+    for k, (x, top, y, mat) in enumerate(((0.05, 5.95, -0.45, "dark"), (-0.06, 7.2, -0.25, "ivory"), (0.04, 8.65, 0.0, "steel_brushed"))):
+        move(plate(rect(8.56, 4.9, 0.3, 8), 0.076, mat, 0.02), (x, y, top - 2.45))
+    w, h, n = 6.0, 3.2, 24
+    grid = [(w * (i / n - 0.5), 2.3 + h * (j / n - 0.5)) for j in range(n + 1) for i in range(n + 1)]
+    art = mesh("print", [(x, face(0, x, z) - 0.012, z) for x, z in grid], [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i) for j in range(n) for i in range(n)], "print", [(x / w + 0.5, (z - 2.3) / h + 0.5) for x, z in grid])
+    art.name = "print"
+    return 0.9
 
 
 def fan():
@@ -1590,9 +1648,87 @@ def hangtag():
     return 1.6
 
 
+def rope(path, r, mat="twine"):
+    """Three-ply cord: strands twisted round the path."""
+    path = resample(path, r * 0.9)
+    u = (path[1] - path[0]).orthogonal().normalized()
+    rows = []
+    for i, p in enumerate(path):
+        t = (path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]).normalized()
+        u = (u - t * u.dot(t)).normalized()
+        rows.append((p, u, t.cross(u)))
+    for k in range(3):
+        a = lambda i: i * 0.27 + 2 * pi * k / 3
+        tube([p + (u * cos(a(i)) + w * sin(a(i))) * r * 0.52 for i, (p, u, w) in enumerate(rows)], r * 0.56, mat, n=6)
+
+
+def photoframe():
+    """Hanging MDF frame, laser-cut: arched head, two photo windows and a clear panel for logo and name."""
+    W, t = 9.0, 0.3
+    arch = lambda w, z0, z1, rise, r: rounded([(-w / 2, z0, r), (w / 2, z0, r), (w / 2, z1, 0), (-w / 2, z1, 0)], 8)[:-2] + [(w / 2 * cos(a), z1 + rise * sin(a)) for a in (pi * k / 56 for k in range(57))]
+    outline = [(p[0], p[1]) for p in arch(W, 0, 17.0, 4.5, 0.35)]
+    top, low = arch(7.4, 12.6, 16.7, 3.0, 0.25), [(p.x, p.y + 9.05) for p in rect(7.4, 5.3, 0.25)]
+    hole = [(0.24 * cos(a), 20.7 + 0.24 * sin(a)) for a in (2 * pi * k / 28 for k in range(28))]
+    turned = lambda ring_: [(p[0], p[1]) for p in ring_][::-1]
+    for y, holes in ((0, (turned(top), turned(low), turned(hole))), (t + 0.02, (turned(hole),))):
+        slab = plate(outline, t, "mdf", 0.018, holes, 2)
+        slab["flat"] = True
+        move(slab, (0, y, 0))
+        rim(slab, "mdf_edge")
+    # Prints lie between the two boards, a little larger than their windows.
+    for shape, high, mid, v0, v1 in ((arch(7.6, 12.5, 16.7, 3.1, 0), 7.1, 16.15, 530 / 1240, 1), (turned(low), 5.3, 9.05, 0, 530 / 1240)):
+        wide = 7.4
+        at = lambda x, z: (x / wide + 0.5, 1 - v0 - (v1 - v0) * ((z - mid) / high + 0.5))  # the viewer loads images upside down
+        grid = [(p[0], p[1]) for p in shape]
+        photo = mesh("photo", [(x, 0.148, z) for x, z in grid], [tuple(range(len(grid)))], "photos", [at(x, z) for x, z in grid])
+        if photo.data.polygons[0].normal.y > 0:
+            photo.data.flip_normals()
+        photo["flat"] = True
+    # Jute cord: through the hole, knotted, then a loop to hang it by; two short ends.
+    z = 20.7
+    rope(spline([(0.12, -0.3, z + 0.95), (0.05, -0.34, z + 0.35), (0, -0.22, z - 0.06), (0, 0.16, z - 0.1), (0, 0.6, z - 0.02), (0, 0.62, z + 0.45), (-0.05, 0.12, z + 0.98)], 10), 0.13)
+    blob([((0.02, -0.02, z + 1.08), (0.36, 0.33, 0.3)), ((0.1, -0.08, z + 1.3), (0.26, 0.25, 0.2))], "twine", 0.07, 5)
+    rope(spline([(-0.05, 0, z + 1.2), (-0.65, 0.05, z + 2.1), (-1.0, 0.1, z + 3.2), (-0.65, 0.1, z + 4.2), (0.05, 0.1, z + 4.5), (0.7, 0.08, z + 4.1), (1.02, 0.05, z + 3.1), (0.65, 0, z + 2.0), (0.1, 0, z + 1.2)], 14), 0.13)
+    for end in ([(0.15, -0.1, z + 1.15), (0.9, -0.4, z + 1.45), (1.9, -0.45, z + 1.25), (2.7, -0.4, z + 0.55)], [(-0.1, -0.1, z + 1.1), (-0.8, -0.42, z + 1.3), (-1.55, -0.5, z + 0.95), (-2.1, -0.46, z + 0.2)]):
+        rope(spline(end, 10), 0.12)
+    move(flat_print(rect(7.4, 5.0, 0), -t / 2 - 0.012, 7.4, 5.0), (0, 0, 3.2))
+    return 1.0
+
+
+def tray():
+    """Solid teak tray lying on the table: a routed well with a deeper round seat for the cup."""
+    W, D, r, top, floor, seat, R, cx = 24.0, 11.0, 1.1, 2.0, 1.4, 0.65, 4.1, -6.4
+    loop = lambda i, z: [(p.x, p.y, z) for p in rect(W - 2 * i, D - 2 * i, r - min(i, 0.8), 12)]
+    rows = [loop(i, z) for i, z in ((0.22, 0), (0.07, 0.05), (0, 0.2), (0, 1.78), (0.03, 1.9), (0.1, 1.97), (0.2, top), (0.56, top), (0.64, 1.975), (0.69, 1.91), (0.7, 1.82), (0.7, 1.54), (0.73, 1.46), (0.8, 1.415), (0.9, floor))]
+    n = len(rows[0])
+    verts = [v for row in rows for v in row]
+    faces = [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k) for i in range(len(rows) - 1) for k in range(n)]
+    faces.append(tuple(range(n))[::-1])
+    m, base = 96, len(verts)
+    well = ((R + 0.1, floor), (R + 0.03, floor - 0.03), (R, floor - 0.1), (R, seat + 0.12), (R - 0.04, seat + 0.04), (R - 0.12, seat))
+    verts += [(cx + q * cos(a), q * sin(a), z) for q, z in well for a in (2 * pi * k / m for k in range(m))]
+    faces += [(base + i * m + k, base + i * m + (k + 1) % m, base + (i + 1) * m + (k + 1) % m, base + (i + 1) * m + k) for i in range(len(well) - 1) for k in range(m)]
+    faces.append(tuple(base + (len(well) - 1) * m + k for k in range(m)))
+    from mathutils.geometry import tessellate_polygon
+
+    rim_, seat_ = (len(rows) - 1) * n, base
+    index = [rim_ + k for k in range(n)] + [seat_ + k for k in range(m)]
+    faces += [tuple(index[k] for k in tri) for tri in tessellate_polygon([[V(v) for v in rows[-1]], [V(v) for v in verts[base:base + m]]])]
+    ob = mesh("tray", verts, faces, "teak", angle=40)
+    outward(ob)
+    smooth(ob, 40)
+    box_uv(ob)
+    modify(ob, "WEIGHTED_NORMAL", keep_sharp=True)
+    ob["flat"] = True
+    w, h, x0 = 10.0, 6.0, 4.9
+    art = mesh("print", [(x0 + a * w / 2, b * h / 2, floor + 0.012) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(0, 1, 2, 3)], "print", [(0, 0), (1, 0), (1, 1), (0, 1)])
+    art.name = "print"
+    return 1.6
+
+
 MODELS = [tumbler, mug, coaster, tote, hardbox, notebook, lanyard, card, clicker, tee, cap, pouch, keychain, neckpillow, elephant,
           bottle, candle, diffuser, serut, towel, sajadah, board, wallet, fan, mirror, stand, vanity,
-          pen, usb, strap, woodtag, greeting, jar, cup, coffeebag, soap, stamp, slice, mailer, crystal, deskpad, idholder, napkin, polo, pin, hangtag]
+          pen, usb, strap, woodtag, greeting, jar, cup, coffeebag, soap, stamp, slice, mailer, crystal, deskpad, idholder, napkin, polo, pin, hangtag, photoframe, tray]
 if __name__ == "__main__":
     for f in MODELS:
         if f.__name__ in sys.argv[1:]:

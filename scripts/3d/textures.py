@@ -216,4 +216,16 @@ t = np.clip(0.84 - 0.27 * line - 0.05 * rays - 0.24 * heart - 0.3 * np.clip((r -
 crack = np.exp(-((a - 1.05 - 0.05 * np.sin(r * 14)) * r / 0.006) ** 2) * np.clip((r - 0.45) * 2.4, 0, 1)
 save("endgrain", mix((150, 100, 58), (240, 212, 166), t) * (1 - 0.55 * crack[..., None]))
 normal("endgrain", -0.35 * line - 0.2 * rays * 0.3 - crack, 0.7)
+
+# Oiled teak: warm mid-brown.
+n = 1024
+wood("teak", (176, 124, 82), (104, 66, 42), 24, 0.022, 0.9, 0.1)
+
+# MDF: pressed short fibres, no grain direction, a few dark specks.
+n = 512
+fibre = sum(np.clip(np.abs(noise(n, a, b)) - 1.9, 0, 1) * k for a, b, k in ((110, 22, -0.5), (22, 110, -0.45), (70, 70, -0.4), (50, 90, 0.35)))
+speck = np.clip(blur(rng.uniform(size=(n, n)) > 0.9994, 0.9) * 7, 0, 1)
+t = np.clip(0.74 + noise(n, 40, 40) * 0.02 + noise(n, 150, 150) * 0.06 + blur(fibre, 0.6) * 1.5, 0, 1)
+save("mdf", mix((142, 100, 62), (217, 176, 126), t) * (1 - 0.45 * speck[..., None]))
+normal("mdf", blur(fibre, 0.7) * 0.6 + noise(n, 120, 120) * 0.05, 0.5)
 print(sum(os.path.getsize(f"{OUT}/{f}") for f in os.listdir(OUT)) // 1024, "KB")

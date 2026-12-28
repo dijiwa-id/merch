@@ -64,6 +64,7 @@ const LOOKS: Record<string, Look> = {
   base_waffle: { tint: 1, ...cloth, map_: "waffle", normal_: "waffle", tiles: 1.5, bump: 1.2 },
   base_leaf: { tint: 1, ...cloth, map_: "canvas", normal_: "canvas", tiles: 6, bump: 0.4 },
   base_leather: { tint: 1, roughness: 0.5, map_: "leather", normal_: "leather", tiles: 2.6, bump: 1.2, clearcoat: 0.12, clearcoatRoughness: 0.45 },
+  base_edge: { tint: 0.62, roughness: 0.42, normal_: "wavy", tiles: 3, bump: 0.3, clearcoat: 0.25, clearcoatRoughness: 0.4 }, // painted leather edge
   base_metal: { tint: 1, metalness: 0.7, roughness: 0.4, normal_: "powder", tiles: 4, bump: 0.25, clearcoat: 0.4, clearcoatRoughness: 0.3 },
   base_kraft: { tint: 1, roughness: 0.86, map_: "kraft", normal_: "paper", tiles: 1.6, bump: 0.3, side: THREE.DoubleSide },
   base_speckle: { tint: 1, roughness: 0.52, map_: "speckle", normal_: "powder", tiles: 1.4, bump: 0.5, clearcoat: 0.15, clearcoatRoughness: 0.5 },
@@ -75,6 +76,10 @@ const LOOKS: Record<string, Look> = {
   lining: { color: 0x26262a, ...cloth },
   walnut: { map_: "walnut", normal_: "walnut", tiles: 0.8, bump: 1, roughness: 0.6, clearcoat: 0.1, clearcoatRoughness: 0.5 },
   maple: { map_: "maple", normal_: "maple", tiles: 0.8, bump: 0.9, roughness: 0.62, clearcoat: 0.08, clearcoatRoughness: 0.5 },
+  teak: { map_: "teak", normal_: "teak", tiles: 0.6, bump: 0.8, roughness: 0.6, clearcoat: 0.1, clearcoatRoughness: 0.5 },
+  mdf: { map_: "mdf", normal_: "mdf", tiles: 1.6, bump: 0.5, roughness: 0.82 },
+  mdf_edge: { color: 0x6b4527, map_: "mdf", tiles: 3, roughness: 0.95 }, // scorched by the laser
+  photos: { map_: "photos", roughness: 0.32, clearcoat: 0.35, clearcoatRoughness: 0.15 },
   recycled: { map_: "recycled", normal_: "recycled", tiles: 0.75, bump: 0.8, roughness: 0.3, clearcoat: 0.7, clearcoatRoughness: 0.18, side: THREE.DoubleSide },
   label: { color: 0xf1ebdd, ...cloth, map_: "canvas", normal_: "canvas", tiles: 5, bump: 0.6 },
   pages: { color: 0xf4eedf, roughness: 0.95, normal_: "brushed", tiles: 3, bump: 1.6 },
@@ -134,6 +139,8 @@ const LASER: Record<string, { color: number; metalness: number; roughness: numbe
   stamp: { color: 0x4a2410, metalness: 0, roughness: 0.95 },
   slice: { color: 0x4a2410, metalness: 0, roughness: 0.95 },
   pin: { color: 0x4a2410, metalness: 0, roughness: 0.95 },
+  photoframe: { color: 0x3b1e0e, metalness: 0, roughness: 0.95 },
+  tray: { color: 0x2a1409, metalness: 0, roughness: 0.95 },
   pen: { color: 0xd3d4d6, metalness: 1, roughness: 0.34 },
 };
 
@@ -185,6 +192,8 @@ const POSES: Record<string, Pose> = {
   polo: { yaw: -0.32, pitch: 0.12 },
   pin: { yaw: -0.4, pitch: 0.2 },
   hangtag: { yaw: -0.4, pitch: 0.12 },
+  photoframe: { yaw: -0.34, pitch: 0.08, hover: 1.2 },
+  tray: { yaw: -0.42, pitch: 0.62 },
 };
 
 const SCENE: Pose = { yaw: -0.4, pitch: 0.26, fit: 1.04 };
@@ -351,14 +360,14 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
   let current = "";
   let ticket = 0;
   const solo = layer();
-  let model: { parts: Part[]; scene: boolean; shadow: { plane: THREE.Mesh; dispose(): void }; reach: number } | null = null;
+  let model: { parts: Part[]; scene: boolean; shadow: { plane: THREE.Mesh; dispose(): void }; reach: number; flat?: boolean } | null = null;
   let size = new THREE.Vector3(1, 1, 1);
   const focus = new THREE.Vector3();
   let view: "front" | "hero" | "close" = "hero";
   let spin = false;
   let sway = 0; // phase of the slow turn of a composed scene
 
-  const now = { yaw: 0, pitch: 0, zoom: 1, fx: 0, fy: 0 };
+  const now = { yaw: 0, pitch: 0, zoom: 1, fx: 0, fy: 0, fz: 0 };
   const goal = { ...now };
 
   function texture(name: string, srgb: boolean, tiles: number, turn = 0) {
@@ -387,7 +396,7 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
     const m = new THREE.MeshPhysicalMaterial({ ...rest, vertexColors: true });
     m.name = name;
     // Fabric albedo is a light grey weave: linear data keeps the tint accurate.
-    if (map_) m.map = texture(map_, ["walnut", "maple", "recycled", "cork", "soap", "bark", "endgrain"].includes(map_), tiles, turn);
+    if (map_) m.map = texture(map_, ["walnut", "maple", "teak", "mdf", "photos", "recycled", "cork", "soap", "bark", "endgrain"].includes(map_), tiles, turn);
     if (normal_) {
       m.normalMap = texture(`${normal_}_n`, false, tiles, turn);
       m.normalScale.setScalar(bump);
@@ -557,11 +566,11 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
   const pose = () => (model?.scene ? SCENE : (POSES[current] ?? HERO));
   function aim(reset: boolean) {
     const hero = pose();
-    goal.fx = goal.fy = 0;
+    goal.fx = goal.fy = goal.fz = 0;
     goal.zoom = 1;
     if (view === "hero") Object.assign(goal, { yaw: hero.yaw, pitch: hero.pitch });
-    else Object.assign(goal, { yaw: 0, pitch: 0.03 });
-    if (view === "close") Object.assign(goal, { zoom: closeZoom(), fx: focus.x, fy: focus.y });
+    else Object.assign(goal, { yaw: 0, pitch: model!.flat ? 1.5 : 0.03 });
+    if (view === "close") Object.assign(goal, { zoom: closeZoom(), fx: focus.x, fy: focus.y, fz: model!.flat ? focus.z : 0 });
     // Take the short way round after auto-rotate.
     now.yaw = THREE.MathUtils.euclideanModulo(now.yaw - goal.yaw + Math.PI, Math.PI * 2) - Math.PI + goal.yaw;
     if (reset || calm.matches) Object.assign(now, goal);
@@ -580,8 +589,8 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
     const tall = (size.y * Math.cos(pitch) + size.z * Math.sin(pitch)) / 2;
     const d = ((Math.max(tall, wide / camera.aspect) / half) * 1.14 + size.z / 2) / now.zoom / fit;
     pivot.rotation.y = -now.yaw;
-    camera.position.set(now.fx, now.fy + Math.sin(now.pitch) * d, Math.cos(now.pitch) * d);
-    camera.lookAt(now.fx, now.fy, 0);
+    camera.position.set(now.fx, now.fy + Math.sin(now.pitch) * d, now.fz + Math.cos(now.pitch) * d);
+    camera.lookAt(now.fx, now.fy, now.fz);
   }
 
   let frame = 0;
@@ -614,7 +623,7 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
 
   const turn = (yaw: number, pitch: number) => {
     goal.yaw += yaw;
-    goal.pitch = THREE.MathUtils.clamp(goal.pitch + pitch, -0.15, 1.1);
+    goal.pitch = THREE.MathUtils.clamp(goal.pitch + pitch, -0.15, model?.flat ? 1.5 : 1.1);
     wake();
   };
   let dragging: { id: number; x: number; y: number } | null = null;
@@ -765,10 +774,13 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
       }
       show([part], part.root, false, POSES[id]?.hover ?? 0);
       const print = part.print!;
+      pivot.rotation.y = 0; // measured upright: show() left the matrices lifted, and the last product may have been turned
+      pivot.updateMatrixWorld(true);
       print.geometry.computeBoundingBox();
       print.geometry.boundingBox!.getCenter(focus).applyMatrix4(print.matrixWorld);
       const area = new THREE.Box3().setFromObject(print).getSize(new THREE.Vector3());
-      model!.reach = Math.max(area.x / size.x, area.y / size.y);
+      model!.flat = area.y < Math.min(area.x, area.z) / 4; // printed on its upper side: "front" looks down on it
+      model!.reach = Math.max(area.x / size.x, model!.flat ? area.z / size.z : area.y / size.y);
       aim(true);
       // Resolve once the textures are in, so the first picture is complete.
       await Promise.all(pending);

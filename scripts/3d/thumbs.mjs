@@ -55,6 +55,8 @@ const SHOTS = {
   polo: ["#B7C3B4", "EMBROIDERY", 80, 60],
   pin: ["#EFECE6", "LASER_ENGRAVE", 36, 36],
   hangtag: ["#D3B48E", "UV_PRINT", 44, 60],
+  photoframe: ["#EFECE6", "LASER_ENGRAVE", 74, 50],
+  tray: ["#EFECE6", "LASER_ENGRAVE", 100, 60],
 };
 const opt = { out: `${ROOT}public/thumbs`, view: "hero", size: "800", yaw: "0" };
 const keys = [];
