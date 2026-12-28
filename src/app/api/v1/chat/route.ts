@@ -9,7 +9,7 @@ export const POST = route(async (req: Request) => {
   if (!url) throw new HttpError(503, "Asisten belum aktif. Tulis ke email kami di bagian bawah halaman.");
   const chatInput = text(b.text, 500, "Pesan", 1);
   if (typeof b.session !== "string" || !/^[0-9a-f]{32}$/.test(b.session)) throw new HttpError(400, "Sesi percakapan tidak valid.");
-  await limit("chat", 40); // tiap pesan memakai kuota AI
+  await limit("chat", 40, 400); // tiap pesan memakai kuota AI
   const reply = await fetch(url, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(45_000), headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "sendMessage", sessionId: b.session, chatInput, metadata: { site: origin(req) } }) })
     .then(async (r) => { if (!r.ok) throw new Error(`n8n ${r.status}`); return replyOf(await r.text()); })
     .catch((e) => { console.error("Chatbot gagal", (e as Error).message); return ""; });

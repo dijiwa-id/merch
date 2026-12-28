@@ -37,7 +37,8 @@ Gambar 3D adalah ilustrasi. Warna layar, serat kayu, tekstur kulit, dan posisi c
 - DP 50% setelah Final Proof dikunci. Slot mesin dan jadwal Anda aman setelah DP diterima.
 - Pelunasan setelah barang lolos pemeriksaan mutu (QC). Foto QC tampil di halaman pesanan, dan barang dikirim setelah lunas.
 Pembayaran diproses lewat Midtrans. Tautan bayar berlaku sekitar 22 jam. Setelah itu Anda bisa membuat tautan baru dari halaman pesanan. Bayar hanya lewat halaman pesanan di situs ini.
-Bila DP dibayar terlambat sehingga tanggal semula tidak bisa dikejar, kami segera memberi tahu. Anda boleh memilih tanggal baru, atau membatalkan dan menerima DP kembali penuh.
+Tautan DP tidak bisa dibuat lagi bila stok habis atau tanggal semula sudah tidak bisa dikejar. Pakai Pesan ulang di halaman pesanan untuk memilih tanggal baru.
+Bila DP dari tautan yang sudah terbuka masuk terlambat sehingga tanggal semula tidak bisa dikejar, kami segera memberi tahu. Anda boleh memilih tanggal baru, atau membatalkan dan menerima DP kembali penuh.
 Pelunasan diharapkan paling lambat 14 hari kalender setelah barang lolos QC. Barang yang belum dilunasi kami simpan tanpa biaya sampai 30 hari. Setelah itu kami mengirim pengingat terakhir. Bila tidak ada jawaban dalam 7 hari, pesanan diperlakukan sebagai pembatalan pada tahap produksi.
 Pembayaran ganda untuk tagihan yang sama kami kembalikan penuh.` },
     { title: "Pembatalan oleh Anda", text: `Anda boleh membatalkan sebelum barang dikirim. Biayanya mengikuti tahap pengerjaan, dihitung dari total pesanan:

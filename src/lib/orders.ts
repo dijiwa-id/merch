@@ -160,6 +160,14 @@ export async function patchOrder(id: string, userId: string, b: Record<string, a
   return orderView(id);
 }
 
+/** Sebelum menagih DP: stok dan antrean mesin bisa berubah sejak proof dikunci. */
+export async function checkPayable(id: string) {
+  const cat = await catalog(), o = await getOrder(id, undefined, cat), lines = itemLines(o, cat), earliest = earliestDate(lines, o.qty, cat.capacity);
+  if (lines.some((l) => l.sku.deleted_at)) throw new HttpError(409, "Salah satu produk di pesanan ini sudah tidak tersedia. Hubungi kami untuk pilihan penggantinya.");
+  for (const { sku } of lines) if (!inStock(sku, o.qty)) throw new HttpError(409, `Stok ${sku.name} tidak lagi cukup untuk ${o.qty} pcs. Hubungi kami untuk pilihan penggantinya.`);
+  if (earliest > o.target_date) throw new HttpError(409, `Tanggal tiba pesanan ini sudah tidak bisa dikejar. Paling cepat ${earliest}. Pemesan bisa memakai tombol Pesan ulang untuk memilih tanggal baru.`, { earliest });
+}
+
 /** Salinan persetujuan pelanggan, disimpan utuh supaya tidak ikut berubah saat ketentuan diedit di CMS. */
 export type Agreed = { by: string; version: string; items: { title: string; text: string }[]; statements: string[]; /** Syarat & Ketentuan saat itu; kosong di pesanan lama. */ legal?: Legal };
 export type ProofInput = { rev: number; /** Total yang dilihat pelanggan. */ total: number; contact: { name: string; phone: string; ship: Shipping; npwp: string | null }; terms: Agreed; files: { itemId: string; mockup: string; print: string }[] };

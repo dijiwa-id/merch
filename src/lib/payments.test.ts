@@ -37,6 +37,7 @@ let n = 0;
 const order = async (status = "PROOF_LOCKED") => {
   const id = randomUUID(), number = `T-${tag}-${++n}`;
   await query("INSERT INTO orders (id,order_number,user_id,segment,target_date,total_budget,total_price,qty,packaging,status) VALUES ($1,$2,$3,'WEDDING','2030-01-01',1001,1001,10,(SELECT code FROM packagings LIMIT 1),$4)", [id, number, user, status]);
+  await query("INSERT INTO order_items (id,order_id,position,sku_id,technique,size,design) SELECT $1,$2,0,id,techniques->0->>'code',sizes->0->>'label','{}' FROM skus WHERE code='tumbler'", [randomUUID(), id]);
   return { id, dp: `${number}-DP`, status: async () => (await query("SELECT status FROM orders WHERE id=$1", [id]))[0]!.status, bills: async () => Object.fromEntries((await query("SELECT gateway_id,status FROM payments WHERE order_id=$1", [id])).map((p) => [p.gateway_id, p.status])) };
 };
 
@@ -49,6 +50,19 @@ test("DP dan pelunasan berjumlah tepat sama dengan total", async () => {
   await query("UPDATE orders SET status='QC_APPROVED' WHERE id=$1", [o.id]);
   await startPayment(o.id, "https://x");
   assert.equal(snap.at(-1).transaction_details.gross_amount, 500);
+});
+
+test("DP ditolak kalau tanggalnya sudah tidak terkejar atau stoknya habis; pelunasan tidak ikut ditahan", async () => {
+  const o = await order(), stock = (n: number | null) => query("UPDATE skus SET stock=$1 WHERE code='tumbler'", [n]);
+  await query("UPDATE orders SET target_date='2020-01-01' WHERE id=$1", [o.id]);
+  await assert.rejects(startPayment(o.id, "https://x"), /tidak bisa dikejar/);
+  await query("UPDATE orders SET target_date='2030-01-01' WHERE id=$1", [o.id]); await stock(0);
+  try {
+    await assert.rejects(startPayment(o.id, "https://x"), /tidak lagi cukup/);
+    assert.deepEqual(await o.bills(), {}, "tidak ada tagihan yang terlanjur dibuat");
+    await query("UPDATE orders SET status='QC_APPROVED', target_date='2020-01-01' WHERE id=$1", [o.id]);
+    assert.match(await startPayment(o.id, "https://x"), /FINAL/);
+  } finally { await stock(null); }
 });
 
 test("notifikasi yang hilang tertangkap saat status ditanyakan", async () => {

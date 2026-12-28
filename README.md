@@ -59,7 +59,8 @@ node scripts/proof.mjs http://localhost:3000                     # piksel desain
 ## Yang perlu diketahui
 
 - Data diri pelanggan diisi di langkah pertama onboarding, diubah di `/account`, dan dilihat tim di `/ops/customers`. Nomor dan email belum diverifikasi.
-- Stok baru dihitung setelah dilacak di `/ops/inventory`. Stok berkurang saat DP masuk, termasuk cadangan reject, dan pesanan yang melebihi stok ditolak. Stok bisa minus kalau dua pesanan membayar bersamaan; kekurangannya muncul di `/ops/overview/operations`.
+- Stok baru dihitung setelah dilacak di `/ops/inventory`. Stok berkurang saat DP masuk, termasuk cadangan reject, dan pesanan yang melebihi stok ditolak. Stok bisa minus kalau dua pesanan membayar bersamaan; kekurangannya muncul di `/ops/overview/operations`. Stok dan tanggal tiba diperiksa lagi sebelum tagihan DP dibuat.
+- Unggahan yang tidak dipakai pesanan, brand kit, produk, atau konten mana pun dihapus otomatis setelah 7 hari.
 - Konten beranda, menu, kaki halaman, dan halaman segmen diubah di `/ops/content`: simpan draf, lihat pratinjau, lalu terbitkan. Isi bawaannya ada di `src/lib/content.ts`. Foto galeri coverflow ada di `/ops/content/gallery`.
 - Syarat & Ketentuan (`/terms`) dan cara pesan (`/order-guide`) diubah di `/ops/content/legal` dan `/ops/content/guide`; isi bawaannya di `src/lib/legal.ts`. Isi ketentuan dan biaya pembatalan disalin ke pesanan saat proof dikunci dan bisa dibuka di `/orders/<id>/terms`. Akun baru mencatat versi yang disetujui di `users.terms_version`. Pembatalan dan pengembalian uangnya masih diproses manual.
 - Kunci Midtrans, Gemini, OpenAI, Claude, dan n8n diatur di `/ops/services` dan mendahului isi `.env`. Kunci baru dites ke penyedianya sebelum disimpan, lalu dienkripsi dengan `SETTINGS_KEY` atau `DATA_DIR/settings.key`; cadangkan berkas itu bersama database. Mengganti mode Midtrans membatalkan tagihan yang belum dibayar.

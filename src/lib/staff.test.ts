@@ -7,13 +7,14 @@ import path from "node:path";
 import test from "node:test";
 import { ALL, cleanPerms, homeOf, menuOf, stepPerm, type Staff } from "./roles.ts";
 
-const FAKE: Record<string, string> = { "server-only": "", "next/headers": "export const cookies = async () => ({ get() {}, set() {}, delete() {} }); export const headers = async () => new Headers()", "next/navigation": "export const redirect = () => {}" };
+const FAKE: Record<string, string> = { "server-only": "", "next/headers": "export const cookies = async () => ({ get() {}, set() {}, delete() {} }); export const headers = async () => new Headers({ 'x-forwarded-for': globalThis.__ip ?? '' })", "next/navigation": "export const redirect = () => {}" };
 registerHooks({ resolve: (name, context, next) => (name in FAKE ? { url: `data:text/javascript,${encodeURIComponent(FAKE[name]!)}`, shortCircuit: true } : next(name, context)) });
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? "";
 process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), "djw-"));
 process.on("exit", () => rmSync(process.env.DATA_DIR!, { recursive: true, force: true }));
 const { query, tx } = await import("./db.ts");
 const { activate, addStaff, deleteRole, listRoles, saveRole, staffLogin, updateStaff } = await import("./staff.ts");
+const { limit } = await import("./session.ts");
 const { addTask, editTask, followOrder, getTask, listTasks, moveTask, planOrder } = Object.assign({}, await import("./tasks.ts"));
 const { catalog, createOrder, move } = await import("./orders.ts");
 const boss: Staff = { id: null, name: "Uji", role: "CEO", perms: ALL }, tag = randomUUID().slice(0, 8);
@@ -36,6 +37,13 @@ test("hak akses dibersihkan, dan hak tim tidak bisa dibagikan", () => {
   assert.ok(menuOf(boss).some((m) => m.href === "/ops/team") && !menuOf({ ...boss, perms: cleanPerms(ALL) }).some((m) => m.href === "/ops/team"));
   assert.equal(menuOf({ ...boss, perms: ["finance"] })[0]!.href, "/ops/overview/finance");
 });
+test("tebakan dari banyak alamat tidak mengunci orang lain", async () => {
+  const from = (ip: string) => { (globalThis as { __ip?: string }).__ip = ip; };
+  for (let i = 0; i < 11; i++) { from(`10.0.0.${i}`); for (let n = 0; n < 20; n++) await limit("uji", 20); await assert.rejects(limit("uji", 20), /Terlalu banyak/); }
+  from("10.9.9.9"); await limit("uji", 20);
+  await limit("uji-berbiaya", 5, 2); await limit("uji-berbiaya", 5, 2); from("10.9.9.8"); await assert.rejects(limit("uji-berbiaya", 5, 2), /Terlalu banyak/); from("");
+});
+
 test("anggota: undangan sekali pakai, nonaktif berarti keluar, peran terpakai tidak bisa dihapus", async () => {
   const role = await saveRole(null, { name: `Uji ${tag}`, permissions: ["content"] }), email = `${tag}@uji.id`;
   await assert.rejects(saveRole(null, { name: `UJI ${tag}`, permissions: ["content"] }), /sudah dipakai/);

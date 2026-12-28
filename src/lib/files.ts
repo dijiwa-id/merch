@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DATA_DIR, query } from "./db.ts";
 import { GLB_MIME, checkGlb } from "./glb.ts";
@@ -26,7 +26,19 @@ export function sniff(b: Buffer): { mime: string; width: number; height: number 
   return null;
 }
 
+/** Menghapus unggahan berumur lebih dari 7 hari yang ID-nya tidak disebut di baris mana pun. Semua tabel diperiksa, supaya tabel baru otomatis ikut terlindungi. */
+export async function cleanFiles() {
+  const tables = await query<{ name: string }>("SELECT quote_ident(tablename) AS name FROM pg_tables WHERE schemaname=current_schema() AND tablename<>'files'");
+  const used = tables.map(({ name }) => `SELECT (regexp_matches(x::text, '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', 'g'))[1] FROM ${name} x`).join(" UNION ");
+  const gone = await query<{ id: string }>(`DELETE FROM files WHERE created_at < NOW() - INTERVAL '7 days' AND id::text NOT IN (${used}) RETURNING id`);
+  for (const { id } of gone) await rm(path.join(DIR, id), { force: true });
+  return gone.length;
+}
+let cleaned = 0;
+
 const store = async (data: Buffer, mime: string, width = 0, height = 0) => {
+  // Disk hanya bertambah lewat sini, jadi pembersihan harian cukup dipicu dari sini.
+  if (Date.now() - cleaned > 86400_000) { cleaned = Date.now(); cleanFiles().catch((e) => console.error("Pembersihan berkas gagal", e)); }
   const id = randomUUID();
   // shortcut: berkas di disk lokal, pindah ke S3/R2 saat server lebih dari satu.
   await mkdir(DIR, { recursive: true });

@@ -1,8 +1,18 @@
 # https://domain mendapat sertifikat otomatis; http://alamat-ip juga bisa untuk percobaan.
 {$SITE_URL} {
 	encode zstd gzip
-	request_body {
-		max_size 100MB
+	# Kiriman dibaca utuh ke memori, jadi hanya alamat yang menerima banyak berkas yang diberi batas besar.
+	@proof path_regexp ^/api/v1/orders/[^/]+/lock-proof$
+	@foto path_regexp ^/api/v1/(orders/[^/]+/receipt|ops/files|ops/jobs/[^/]+/status)$
+	@lain not path_regexp ^/api/v1/(orders/[^/]+/(lock-proof|receipt)|ops/files|ops/jobs/[^/]+/status)$
+	request_body @proof {
+		max_size 105MB
+	}
+	request_body @foto {
+		max_size 35MB
+	}
+	request_body @lain {
+		max_size 6MB
 	}
 	# Demo tidak boleh masuk hasil pencarian. Hapus baris ini saat situs resmi dibuka.
 	header X-Robots-Tag "noindex, nofollow"

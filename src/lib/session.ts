@@ -115,11 +115,11 @@ export function attempt(key: string, max: number) {
   tries.set(key, [...recent, Date.now()]);
   return () => { tries.delete(key); };
 }
-/** Batas ketat per alamat IP supaya orang lain tidak bisa mengunci akun Anda, ditambah batas longgar untuk tebakan dari banyak alamat. Caddy mengisi alamat asli di urutan terakhir. */
-export async function limit(key: string, max: number) {
+/** Batas per alamat IP. `total` membatasi semua orang sekaligus, jadi hanya untuk layanan berbiaya: pada login atau unggahan, orang lain bisa menghabiskannya dan mengunci semua orang. Caddy mengisi alamat asli di urutan terakhir. */
+export async function limit(key: string, max: number, total = Infinity) {
   const from = (await headers()).get("x-forwarded-for")?.split(",").at(-1)?.trim() ?? "";
   const passed = attempt(`${key}|${from}`, max);
-  attempt(key, max * 10);
+  if (total < Infinity) attempt(key, total);
   return passed;
 }
 
