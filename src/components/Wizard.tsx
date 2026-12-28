@@ -7,7 +7,8 @@ import { FEATURED } from "@/lib/pricing";
 import { adapt } from "@/lib/preflight";
 import { MOODS, SEGMENTS, rupiah, tanggal, thumbOf, type Design, type Mood, type Profile, type PublicSku, type Segment } from "@/lib/types";
 import { Viewer3D } from "./Viewer3D";
-import { ProfileFields, saveProfile } from "./Profile";
+import { GoogleButton } from "./Google";
+import { ProfileFields, saveProfile, type Google } from "./Profile";
 import { Notice } from "./ui";
 import { useAllocation } from "./useAllocation";
 
@@ -18,7 +19,7 @@ const SEGMENT_INFO: Record<Segment, { name: string; note: string; thumb: string;
 };
 const STEPS = ["Segmen & data diri", "Budget & jumlah", "Gaya & teks", "Ringkasan"];
 
-export function Wizard({ saved, min, start, extra: wanted, pack }: { pack: boolean; saved: Profile | null; min: string; start: { segment: Segment | null; budget: number; qty: number; targetDate: string }; extra: Pick<PublicSku, "code" | "name"> | null }) {
+export function Wizard({ saved, min, start, extra: wanted, pack, google, verified, viaGoogle }: { google: Google; verified: boolean; viaGoogle: boolean; pack: boolean; saved: Profile | null; min: string; start: { segment: Segment | null; budget: number; qty: number; targetDate: string }; extra: Pick<PublicSku, "code" | "name"> | null }) {
   const [step, setStep] = useState(start.segment && saved && (start.segment !== "CORPORATE" || saved.company) ? 1 : 0);
   const [profile, setProfile] = useState(saved);
   const [segment, setSegment] = useState<Segment>(start.segment ?? "WEDDING");
@@ -46,7 +47,10 @@ export function Wizard({ saved, min, start, extra: wanted, pack }: { pack: boole
   const item = tier?.items[0];
   const { name: _n, rationale: _r, ...concept } = LIBRARY[mood][0];
   const base: Design = { ...concept, main: main || "Nama Anda", sub, mood, qr: "", logo: null };
-  const ok = [true, !!tier && !loading, main.trim().length > 0, !!tier][step];
+  // Sepulang dari Google, pilihan yang sudah dibuat tetap terisi lewat alamat ini.
+  const needGoogle = viaGoogle && !profile && !google;
+  const back = `/onboarding?${new URLSearchParams({ segment, budget: String(budget), qty: String(qty), ...(extra && { sku: extra.code }), ...(pack && { paket: "1" }) })}`;
+  const ok = [!needGoogle, !!tier && !loading, main.trim().length > 0, !!tier][step];
 
   const next = async (form: HTMLFormElement) => {
     if (step === 3) return submit();
@@ -94,7 +98,8 @@ export function Wizard({ saved, min, start, extra: wanted, pack }: { pack: boole
               <legend className="sr-only">Data diri</legend>
               <h2 className="font-serif text-2xl font-semibold">Data diri pemesan</h2>
               <p className="mb-5 mt-1 text-sm text-ink-muted">Cukup diisi sekali. Kontak ini mengisi proof dan invoice Anda secara otomatis.{!profile && <> Sudah punya akun? <a href="/login?next=/onboarding" className="font-semibold text-amber underline underline-offset-4">Masuk</a></>}</p>
-              <ProfileFields value={profile} company={segment === "CORPORATE"} />
+              {needGoogle ? <div className="max-w-sm space-y-3"><GoogleButton next={back} /><p className="text-sm text-ink-muted">Email Anda diverifikasi lewat Google, tanpa kata sandi baru. Setelah itu tinggal mengisi nomor WhatsApp.</p></div>
+                : <ProfileFields value={profile} company={segment === "CORPORATE"} google={google} verified={verified} later />}
             </fieldset>
             {error && <div className="mt-4"><Notice>{error}</Notice></div>}
           </>}

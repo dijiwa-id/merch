@@ -76,7 +76,7 @@ const page = async (jar, path) => (await fetch(base + path, { headers: { cookie:
 const version = (await page(me.jar, `/studio/proof/${id}`)).match(/name="version" value="([0-9A-F]{10})"/)[1];
 const proof = (over = {}) => {
   const f = new FormData();
-  for (const [k, v] of Object.entries({ rev: view.order.rev, total: view.total, spelling: "yes", color: "yes", terms: "yes", version, name: "Raka", phone: "0812 0000 0000", address: "Jl. Contoh No. 1, Bandung", ...over })) f.set(k, String(v));
+  for (const [k, v] of Object.entries({ rev: view.order.rev, total: view.total, spelling: "yes", color: "yes", terms: "yes", version, name: "Raka", phone: "0812 0000 0000", street: "Jl. Contoh No. 1", district: "Coblong", city: "Bandung", province: "Jawa Barat", postal: "40132", landmark: "", map: "-6.8915, 107.6107", ...over })) f.set(k, String(v));
   for (const i of view.order.items) {
     const a = i.sku.print_area_spec, px = (mm) => Math.round(((mm + 2 * a.bleed_mm) / 25.4) * a.min_dpi);
     f.set(`print-${i.id}`, png(over.small ? 10 : px(a.width_mm), px(a.height_mm)), "p.png");
@@ -89,6 +89,7 @@ ok(await me(`orders/${id}/lock-proof`, "POST", proof({ terms: "no" })), 400);
 ok(await me(`orders/${id}/lock-proof`, "POST", proof({ version: "KEDALUWARSA" })), 409);
 ok(await me(`orders/${id}/lock-proof`, "POST", proof({ small: true })), 400);
 ok(await me(`orders/${id}/lock-proof`, "POST", proof({ rev: 0 })), 409);
+for (const salah of [{ street: "" }, { district: "" }, { province: "Atlantis" }, { postal: "123" }, { map: "" }, { map: "rumah saya" }, { map: "https://jahat.id/maps?q=-6.9,107.6" }, { map: "40.7,-74.0" }]) ok(await me(`orders/${id}/lock-proof`, "POST", proof(salah)), 400); // alamat lengkap dan titik peta wajib
 ok(await me(`orders/${id}/lock-proof`, "POST", proof({ total: view.total - 1 })), 409);
 ok(await thief(`orders/${id}/lock-proof`, "POST", proof()), 404);
 ok(await me(`orders/${id}/pay`), 409);

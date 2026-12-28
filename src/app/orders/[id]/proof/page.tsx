@@ -69,7 +69,7 @@ export default async function ProofSheet({ params }: Props) {
       })}
       <Sheet {...sheet(o.items.length + 1)}>
         <h2 className="font-serif text-2xl font-semibold">Ringkasan dan persetujuan</h2>
-        <Facts className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4 sm:[&>:nth-child(7)]:col-span-2" rows={[["Isi paket", o.items.map((i) => i.sku.name).join(", ")], ["Kemasan", packagings.find((p) => p.code === o.packaging)?.name], ["Jumlah", `${o.qty.toLocaleString("id-ID")} paket`], ["Total pesanan", rupiah(o.total_price) + (o.ppn ? `, termasuk PPN ${rupiah(o.ppn)}` : "")], ...(owner ? [["Penerima", approval.name], ["WhatsApp", approval.phone], ["Alamat pengiriman", approval.address]] as [string, string][] : [])]} />
+        <Facts className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4 sm:[&>:nth-child(7)]:col-span-2" rows={[["Isi paket", o.items.map((i) => i.sku.name).join(", ")], ["Kemasan", packagings.find((p) => p.code === o.packaging)?.name], ["Jumlah", `${o.qty.toLocaleString("id-ID")} paket`], ["Total pesanan", rupiah(o.total_price) + (o.ppn ? `, termasuk PPN ${rupiah(o.ppn)}` : "")], ...(owner ? [["Penerima", approval.name], ["WhatsApp", approval.phone], ["Alamat pengiriman", approval.map ? <>{approval.address} <a href={approval.map} target="_blank" rel="noreferrer" className="underline underline-offset-2">Titik Google Maps</a></> : approval.address]] as [string, React.ReactNode][] : [])]} />
         {!long && termsList}
         {agreement}
       </Sheet>

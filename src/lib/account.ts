@@ -9,14 +9,16 @@ import type { Profile } from "./types.ts";
 const derive = promisify(scrypt) as (password: string, salt: string, length: number) => Promise<Buffer>;
 export const hash = async (password: string, salt = randomBytes(16).toString("hex")) => `${salt}:${(await derive(password, salt, 32)).toString("hex")}`;
 export const matches = async (password: string, stored: string) => same(await hash(password, stored.split(":")[0]), stored);
+/** Penanda akun tanpa kata sandi: tidak ada kata sandi yang hash-nya bisa sama dengan ini. */
+export const noPassword = () => `google:${randomBytes(32).toString("base64url")}`;
 export const DUMMY = `${"0".repeat(32)}:${"0".repeat(64)}`;
 
 const taken = (e: any): never => { throw e?.code === "23505" ? new HttpError(409, "Email ini sudah terdaftar. Masuk dengan akun itu, atau pakai email lain.") : e; };
 
 /** Tamu yang mengisi data diri menjadi akun; pesanan dan brand kit-nya ikut karena barisnya sama. */
-export async function register(p: Profile, password: string, version: string) {
+export async function register(p: Profile, password: string | null, version: string) {
   await limit("daftar", 30); // akun baru membawa kredit AI gratis
-  const hashed = await hash(password);
+  const hashed = password === null ? noPassword() : await hash(password);
   const user = await ensureUser();
   const rows = await query("UPDATE users SET name=$2,phone=$3,email=$4,company=$5,address=$6,password_hash=$7,terms_version=$8,consent_at=NOW() WHERE id=$1 AND password_hash IS NULL RETURNING id",
     [user.id, p.name, p.phone, p.email, p.company, p.address, hashed, version]).catch(taken);
@@ -24,7 +26,8 @@ export async function register(p: Profile, password: string, version: string) {
   await startSession(user.id);
 }
 export const updateProfile = (id: string, p: Profile) =>
-  query("UPDATE users SET name=$2,phone=$3,email=$4,company=$5,address=$6 WHERE id=$1", [id, p.name, p.phone, p.email, p.company, p.address]).catch(taken);
+  // Email yang sudah dibuktikan lewat Google tidak bisa diganti dari formulir.
+  query("UPDATE users SET name=$2,phone=$3,email=CASE WHEN google_sub IS NULL THEN $4 ELSE email END,company=$5,address=$6 WHERE id=$1", [id, p.name, p.phone, p.email, p.company, p.address]).catch(taken);
 
 export async function login(email: string, password: string) {
   const passed = await limit(`login:${email}`, 10);
@@ -32,12 +35,16 @@ export async function login(email: string, password: string) {
   // Email yang tidak ada tetap dihitung hash-nya, supaya lama respons tidak membocorkan siapa yang terdaftar.
   if (!(await matches(password, u?.password_hash ?? DUMMY)) || !u) throw new HttpError(401, "Email atau kata sandi salah.");
   passed();
+  await enter(u.id);
+}
+/** Masuk ke akun yang sudah terbukti; pesanan dan brand kit tamu di browser ini ikut pindah. */
+export async function enter(id: string) {
   const guest = await getUser();
   if (guest && !guest.profile) await tx(async (t) => {
-    await t.query("UPDATE orders SET user_id=$2 WHERE user_id=$1", [guest.id, u.id]);
-    await t.query("UPDATE brand_kits SET user_id=$2 WHERE user_id=$1", [guest.id, u.id]);
+    await t.query("UPDATE orders SET user_id=$2 WHERE user_id=$1", [guest.id, id]);
+    await t.query("UPDATE brand_kits SET user_id=$2 WHERE user_id=$1", [guest.id, id]);
   });
-  await startSession(u.id);
+  await startSession(id);
 }
 
 /** Mengganti kata sandi hanya jika hash lama masih sama, lalu mengeluarkan semua perangkat lain. */

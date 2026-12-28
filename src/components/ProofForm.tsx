@@ -7,13 +7,15 @@ import { STATEMENTS, type Content } from "@/lib/content";
 import { printFile } from "@/lib/artwork";
 import { PASS_SCORE } from "@/lib/preflight";
 import type { OrderView } from "@/lib/orders";
+import type { Shipping } from "@/lib/shipping";
 import { FONT_LABEL, TECHNIQUE_LABEL, printed, rupiah, tanggal, type Profile } from "@/lib/types";
 import { ArtPreview } from "./ArtPreview";
 import { Consent } from "./Consent";
+import { ShippingFields } from "./ShippingFields";
 import { Viewer3D, type ViewerHandle } from "./Viewer3D";
 import { Notice } from "./ui";
 
-export function ProofForm({ view, contact, terms, version }: { view: OrderView; contact: Profile | null; terms: Content["documents"]["terms"]; version: string }) {
+export function ProofForm({ view, contact, ship, terms, version }: { view: OrderView; ship: Partial<Shipping>; contact: Profile | null; terms: Content["documents"]["terms"]; version: string }) {
   const { order, checks } = view;
   const router = useRouter();
   const handles = useRef<Record<string, ViewerHandle | null>>({});
@@ -70,9 +72,9 @@ export function ProofForm({ view, contact, terms, version }: { view: OrderView; 
           <legend className="sr-only">Kontak dan pengiriman</legend>
           <label className="block"><span className="label">Nama penerima</span><input name="name" defaultValue={contact?.name} className="field" required minLength={2} maxLength={120} autoComplete="name" /></label>
           <label className="block"><span className="label">Nomor WhatsApp</span><input name="phone" type="tel" defaultValue={contact?.phone} className="field" required minLength={9} maxLength={25} autoComplete="tel" /></label>
-          <label className="block"><span className="label">Alamat pengiriman</span><textarea name="address" defaultValue={contact?.address} className="field" rows={3} required minLength={10} maxLength={500} autoComplete="street-address" /></label>
           {view.ppn > 0 && <label className="block"><span className="label">NPWP atau NIK untuk faktur pajak (opsional)</span><input name="npwp" inputMode="numeric" maxLength={24} className="field font-mono" /></label>}
         </fieldset>
+        <ShippingFields value={ship} />
         <fieldset className="space-y-3 border-t border-sand-200 pt-5 text-sm leading-relaxed">
           <legend className="sr-only">Persetujuan</legend>
           <details className="rounded-2xl bg-sand-100 p-4"><summary className="font-semibold">Ketentuan persetujuan proof</summary><ol className="mt-3 max-h-80 space-y-3 overflow-y-auto pr-2" tabIndex={0} aria-label="Isi ketentuan">{terms.map((t, n) => <li key={n}><p className="font-semibold">{n + 1}. {t.title}</p><p className="text-ink-muted">{t.text}</p></li>)}</ol></details>

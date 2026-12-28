@@ -27,7 +27,7 @@ const Job = ({ o, me }: { o: OpsOrder; me: Staff }) => (
       </ul>
     </div>
     <div className="space-y-4 border-sand-200 max-lg:border-t max-lg:pt-5 lg:border-l lg:pl-6">
-      {can(me, "orders", "qc") && <address className="text-sm not-italic leading-relaxed"><strong>{o.contact_name}</strong>{o.contact_company && <><br />{o.contact_company}</>}<br />{o.contact_phone}{o.contact_email && <><br />{o.contact_email}</>}<br />{o.shipping_address}</address>}
+      {can(me, "orders", "qc") && <address className="text-sm not-italic leading-relaxed"><strong>{o.contact_name}</strong>{o.contact_company && <><br />{o.contact_company}</>}<br />{o.contact_phone}{o.contact_email && <><br />{o.contact_email}</>}<br />{o.shipping_address}{o.shipping_map && <a href={o.shipping_map} target="_blank" rel="noreferrer" className="mt-1 block font-semibold text-amber underline underline-offset-4">Buka titik di Google Maps</a>}</address>}
       {o.tracking_number && <p className="text-sm">Resi <strong className="font-mono">{o.tracking_number}</strong></p>}
       {can(me, stepPerm(OPS_NEXT[o.status])) || !OPS_NEXT[o.status] ? <Advance id={o.id} status={o.status} needsReason={o.proofs.some((p) => p.qa_score < PASS_SCORE)} /> : <p className="text-sm text-ink-muted">Langkah berikutnya dikerjakan bagian lain.</p>}
     </div>

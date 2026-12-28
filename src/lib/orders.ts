@@ -9,6 +9,7 @@ import type { Legal } from "./legal.ts";
 import { PASS_SCORE, adapt, preflight } from "./preflight.ts";
 import { addDays, earliestDate, inStock, quote, today, unitsToProduce, type Capacity, type Line } from "./pricing.ts";
 import { getTax, savedTax } from "./taxes.ts";
+import { addressLine, type Shipping } from "./shipping.ts";
 import { isEditable, type Design, type Order, type Packaging, type PublicSku, type Sku, type Status, type Technique } from "./types.ts";
 
 export const publicSku = ({ base_hpp: _b, margin_pct: _m, publish_price: _p, vendor: _v, avg_cost: _a, reject_buffer_pct: _r, stock: _s, min_stock: _n, deleted_at: _d, techniques, sizes, ...s }: Sku): PublicSku =>
@@ -158,7 +159,7 @@ export async function patchOrder(id: string, userId: string, b: Record<string, a
 
 /** Salinan persetujuan pelanggan, disimpan utuh supaya tidak ikut berubah saat ketentuan diedit di CMS. */
 export type Agreed = { by: string; version: string; items: { title: string; text: string }[]; statements: string[]; /** Syarat & Ketentuan saat itu; kosong di pesanan lama. */ legal?: Legal };
-export type ProofInput = { rev: number; /** Total yang dilihat pelanggan. */ total: number; contact: { name: string; phone: string; address: string; npwp: string | null }; terms: Agreed; files: { itemId: string; mockup: string; print: string }[] };
+export type ProofInput = { rev: number; /** Total yang dilihat pelanggan. */ total: number; contact: { name: string; phone: string; ship: Shipping; npwp: string | null }; terms: Agreed; files: { itemId: string; mockup: string; print: string }[] };
 
 export async function lockProof(id: string, userId: string, p: ProofInput) {
   await tx(async (t) => {
@@ -182,9 +183,16 @@ export async function lockProof(id: string, userId: string, p: ProofInput) {
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,TRUE,TRUE)`,
         [randomUUID(), id, it.id, JSON.stringify({ sku: it.sku.code, technique: it.technique, size: it.size, design: it.design }), `/api/v1/files/${f.mockup}`, `/api/v1/files/${f.print}`, c.score, JSON.stringify(c.flags)]);
     }
-    await t.query("UPDATE orders SET status='PROOF_LOCKED', total_price=$2, total_cost=$8, ppn=$9, tax=$10, contact_npwp=$11, contact_name=$3, contact_phone=$4, shipping_address=$5, terms=$7, contact_email=(SELECT email FROM users WHERE id=$6), contact_company=(SELECT company FROM users WHERE id=$6) WHERE id=$1", [id, total, p.contact.name, p.contact.phone, p.contact.address, userId, JSON.stringify(p.terms), costOf(o, cat), ppn, (await savedTax(t)) && JSON.stringify(cat.tax), p.contact.npwp]);
+    await t.query("UPDATE orders SET status='PROOF_LOCKED', total_price=$2, total_cost=$8, ppn=$9, tax=$10, contact_npwp=$11, contact_name=$3, contact_phone=$4, shipping_address=$5, shipping_map=$12, terms=$7, contact_email=(SELECT email FROM users WHERE id=$6), contact_company=(SELECT company FROM users WHERE id=$6) WHERE id=$1", [id, total, p.contact.name, p.contact.phone, addressLine(p.contact.ship), userId, JSON.stringify(p.terms), costOf(o, cat), ppn, (await savedTax(t)) && JSON.stringify(cat.tax), p.contact.npwp, p.contact.ship.map]);
+    await t.query("UPDATE users SET shipping=$2, address=$3 WHERE id=$1", [userId, JSON.stringify(p.contact.ship), addressLine(p.contact.ship)]);
     await t.query("INSERT INTO order_events (order_id,status) VALUES ($1,'PROOF_LOCKED')", [id]);
   });
+}
+
+/** Alamat pengiriman terakhir. Kalau alamat di profil sudah diganti, hanya alamat baru itu yang dipakai. */
+export async function lastShipping(userId: string): Promise<Partial<Shipping>> {
+  const [u] = await query<{ shipping: Shipping | null; address: string | null }>("SELECT shipping, address FROM users WHERE id=$1", [userId]);
+  return u?.shipping && addressLine(u.shipping) === u.address ? u.shipping : { street: (u?.address ?? "").slice(0, 200) };
 }
 
 /** Biaya standar untuk pesanan yang dikunci sebelum biaya mulai dibekukan, dihitung dari harga dasar sekarang. */
@@ -238,16 +246,16 @@ export async function opsAdvance(id: string, b: { to: unknown; note?: unknown; t
 }
 
 /** Kontak dan persetujuan yang tersimpan saat proof dikunci, untuk dokumen PDF. */
-export const approvalOf = async (id: string) => (await query<{ name: string; phone: string; email: string | null; company: string | null; address: string; npwp: string | null; terms: Agreed | null }>("SELECT contact_name AS name, contact_phone AS phone, contact_email AS email, contact_company AS company, shipping_address AS address, contact_npwp AS npwp, terms FROM orders WHERE id=$1", [id]))[0]!;
+export const approvalOf = async (id: string) => (await query<{ name: string; phone: string; email: string | null; company: string | null; address: string; map: string | null; npwp: string | null; terms: Agreed | null }>("SELECT contact_name AS name, contact_phone AS phone, contact_email AS email, contact_company AS company, shipping_address AS address, shipping_map AS map, contact_npwp AS npwp, terms FROM orders WHERE id=$1", [id]))[0]!;
 
-export type OpsOrder = Order & { contact_name: string; contact_phone: string; contact_email: string | null; contact_company: string | null; shipping_address: string; units: number[]; proofs: Proof[] };
+export type OpsOrder = Order & { contact_name: string; contact_phone: string; contact_email: string | null; contact_company: string | null; shipping_address: string; shipping_map: string | null; units: number[]; proofs: Proof[] };
 export type Proof = { item_id: string; mockup_url: string; print_file_url: string; qa_score: number; qa_flags: { level: string; message: string }[]; created_at: string };
 export const proofsOf = (orderId: string) => query<Proof>("SELECT item_id,mockup_url,print_file_url,qa_score,qa_flags,created_at FROM design_proofs WHERE order_id=$1 AND is_locked", [orderId]);
 
 export async function opsOrders(where: Status[] | { id: string }): Promise<OpsOrder[]> {
   const orders = await listOrders(Array.isArray(where) ? { statuses: where } : where), ids = orders.map((o) => o.id);
   const [{ skus }, contacts, proofs] = await Promise.all([
-    catalog(), query("SELECT o.id, COALESCE(contact_name,u.name,'Tamu') AS contact_name, COALESCE(contact_phone,u.phone) AS contact_phone, COALESCE(contact_email,u.email) AS contact_email, COALESCE(contact_company,u.company) AS contact_company, COALESCE(shipping_address,u.address) AS shipping_address FROM orders o JOIN users u ON u.id=o.user_id WHERE o.id = ANY($1)", [ids]),
+    catalog(), query("SELECT o.id, COALESCE(contact_name,u.name,'Tamu') AS contact_name, COALESCE(contact_phone,u.phone) AS contact_phone, COALESCE(contact_email,u.email) AS contact_email, COALESCE(contact_company,u.company) AS contact_company, COALESCE(shipping_address,u.address) AS shipping_address, shipping_map FROM orders o JOIN users u ON u.id=o.user_id WHERE o.id = ANY($1)", [ids]),
     query<Proof & { order_id: string }>("SELECT order_id,item_id,mockup_url,print_file_url,qa_score,qa_flags,created_at FROM design_proofs WHERE order_id = ANY($1) AND is_locked", [ids])]);
   return orders.map((o) => ({ ...o, ...(contacts.find((c) => c.id === o.id) as any), units: o.items.map((i) => unitsToProduce(skus.find((s) => s.id === i.sku.id)!, o.qty)), proofs: proofs.filter((p) => p.order_id === o.id) }));
 }

@@ -48,7 +48,7 @@ test("ganti mode membatalkan tagihan terbuka, dan kolom kosong memakai kunci lam
 test("kunci enkripsi yang hilang tidak pernah membuka pembayaran simulasi", async () => {
   writeFileSync(path.join(dir, "settings.key"), "0".repeat(64));
   await loadConfig({ query }, dir);
-  assert.deepEqual([simulated(), payMode(), serviceViews()[0]!.source], [false, "off", "broken"]);
+  assert.deepEqual([simulated(), payMode(), serviceViews().find((s) => s.id === "midtrans")!.source], [false, "off", "broken"]);
   await resetService("midtrans"); assert.equal(payMode(), "simulated");
 });
 
@@ -56,4 +56,20 @@ test("isi .env dipakai sampai diganti, dan kembali setelah dihapus", async () =>
   assert.equal(cfg("GEMINI_API_KEY"), "kunci-dari-env-1234");
   status = 200; await saveService("gemini", { GEMINI_API_KEY: "kunci-baru-5678" }); assert.equal(cfg("GEMINI_API_KEY"), "kunci-baru-5678");
   await resetService("gemini"); assert.equal(cfg("GEMINI_API_KEY"), "kunci-dari-env-1234");
+});
+
+test("Google: kunci diperiksa ke Google tanpa akun sungguhan", async () => {
+  const asli = globalThis.fetch, jawab = (error: string) => { globalThis.fetch = (async () => Response.json({ error }, { status: 400 })) as typeof fetch; };
+  const simpan = (id = "123-abc.apps.googleusercontent.com") => saveService("google", { GOOGLE_CLIENT_ID: id, GOOGLE_CLIENT_SECRET: "GOCSPX-rahasia-1234" });
+  jawab("invalid_client"); await assert.rejects(simpan(), /menolak/); await assert.rejects(simpan("123-abc.contoh.com"), /berakhiran/); assert.equal(cfg("GOOGLE_CLIENT_ID"), "");
+  jawab("redirect_uri_mismatch"); await assert.rejects(simpan(), /Redirect URI/);
+  jawab("invalid_grant"); await simpan(); assert.equal(cfg("GOOGLE_CLIENT_SECRET"), "GOCSPX-rahasia-1234"); assert.ok(!JSON.stringify(serviceViews()).includes("rahasia"));
+  await resetService("google"); globalThis.fetch = asli;
+});
+
+test("chatbot: disimpan hanya kalau n8n benar-benar membalas teks", async () => {
+  const asli = globalThis.fetch, simpan = () => saveService("chatbot", { N8N_CHAT_URL: "https://n8n.contoh.id/webhook/abc/chat" });
+  globalThis.fetch = (async () => Response.json({ message: { a: 1 } })) as typeof fetch; await assert.rejects(simpan(), /tidak membalas/); assert.equal(cfg("N8N_CHAT_URL"), "");
+  globalThis.fetch = (async () => Response.json([{ output: "Halo juga" }])) as typeof fetch; assert.match((await simpan()).note, /Halo juga/);
+  await resetService("chatbot"); globalThis.fetch = asli;
 });

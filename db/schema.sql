@@ -165,6 +165,9 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS contact_company VARCHAR(120);
 -- Akun pelanggan. Tanpa password_hash = tamu, dikenali dari UUID di cookie; sesudah mendaftar hanya token sesi yang berlaku.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email) WHERE password_hash IS NOT NULL;
+-- ID tetap akun Google. Pada tamu berarti menunggu data diri; pada akun berarti emailnya sudah dibuktikan lewat Google.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub VARCHAR(255);
+CREATE UNIQUE INDEX IF NOT EXISTS users_google ON users(google_sub);
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash CHAR(64) PRIMARY KEY,
   user_id UUID NOT NULL REFERENCES users(id),
@@ -293,6 +296,9 @@ CREATE TABLE IF NOT EXISTS tax_settings (
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS ppn INT NOT NULL DEFAULT 0;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS tax JSONB;                 -- tarif saat itu; NULL = dikunci sebelum ada pengaturan pajak
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS contact_npwp VARCHAR(16);
+-- Titik Google Maps tujuan, dan alamat terakhir pelanggan untuk mengisi pesanan berikutnya.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_map TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS shipping JSONB;
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS ppn INT NOT NULL DEFAULT 0;
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS tax_invoice VARCHAR(17); -- nomor seri faktur pajak dari Coretax
 -- amount = sebelum pajak; yang dibayar ke vendor = amount + ppn - pph.

@@ -74,6 +74,7 @@ Halaman pesanan yang sudah dikunci bisa dilihat siapa pun yang memegang tautanny
     { title: "Data pribadi", text: `Kami mengumpulkan nama, nomor WhatsApp, email, alamat, nama usaha, isi desain, serta riwayat pesanan dan pembayaran. Data dipakai untuk mengerjakan pesanan, menagih, mengirim barang, memberi kabar, dan memenuhi kewajiban hukum. Kami tidak menjual data Anda.
 Data hanya dibagikan seperlunya kepada:
 - Midtrans untuk pembayaran, dan kurir untuk pengiriman;
+- Google untuk masuk ke akun dan menampilkan titik pengiriman di peta;
 - layanan pengirim pesan untuk kabar status pesanan;
 - penyedia AI bila Anda memakai fitur AI, yaitu teks dan instruksi yang Anda masukkan. Pemrosesannya bisa berlangsung di luar Indonesia.
 Anda berhak meminta salinan, memperbaiki, membatasi, atau menghapus data, serta menarik persetujuan. Kirim permintaan ke email kami, dan kami tanggapi paling lambat 3 x 24 jam. Data transaksi tetap disimpan selama diwajibkan hukum.

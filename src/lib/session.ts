@@ -22,8 +22,10 @@ export async function getUser() {
   const value = (await cookies()).get(USER)?.value ?? "";
   const guest = isUuid(value);
   if (!guest && !/^[0-9a-f]{64}$/.test(value)) return null;
-  const [u] = await query<{ id: string; credits: number; profile: Profile | null }>(
-    `SELECT id, credits, CASE WHEN password_hash IS NOT NULL THEN json_build_object('name',name,'phone',phone,'email',email,'company',company,'address',address) END AS profile
+  const [u] = await query<{ id: string; credits: number; profile: Profile | null; google: { name: string; email: string } | null; verified: boolean; has_password: boolean }>(
+    `SELECT id, credits, CASE WHEN password_hash IS NOT NULL THEN json_build_object('name',name,'phone',phone,'email',email,'company',company,'address',address) END AS profile,
+       CASE WHEN password_hash IS NULL AND google_sub IS NOT NULL THEN json_build_object('name',name,'email',email) END AS google,
+       password_hash IS NOT NULL AND google_sub IS NOT NULL AS verified, COALESCE(password_hash NOT LIKE 'google:%', FALSE) AS has_password
      FROM users WHERE ${guest ? "id=$1 AND password_hash IS NULL" : "id=(SELECT user_id FROM sessions WHERE token_hash=$1 AND expires_at>NOW())"}`, [guest ? value : sha(value)]);
   return u ?? null;
 }
@@ -53,7 +55,7 @@ export async function ensureUser() {
   const id = randomUUID();
   await query("INSERT INTO users (id) VALUES ($1)", [id]);
   (await cookies()).set(USER, id, cookie(365 * 86400));
-  return { id, credits: 5, profile: null };
+  return { id, credits: 5, profile: null, google: null, verified: false, has_password: false };
 }
 
 export const same = (a: string, b: string) => {

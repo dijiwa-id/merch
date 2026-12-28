@@ -58,6 +58,9 @@ node scripts/proof.mjs http://localhost:3000                     # piksel desain
 - Harga, MOQ, dan kapasitas mesin di `db/seed.json` adalah **angka contoh**. Seed hanya mengisi SKU baru. Spesifikasi, vendor, harga dasar, harga publish, margin, MOQ, dan stok produk diubah di `/ops/inventory`; kapasitas mesin dan harga kemasan di `/ops/settings`.
 - Satu browser hanya punya satu peran. Masuk ke `/ops` mengakhiri sesi pelanggan di browser itu, dan sebaliknya; untuk mencoba keduanya bersamaan, pakai jendela penyamaran.
 - Hak akses mengikuti peran di `/ops/team`: CEO (semua), Finance, Operasional, dan Produksi, atau peran buatan sendiri. `ADMIN_PASSWORD` selalu masuk sebagai CEO; `OPS_PASSWORD` masuk sebagai Produksi, kecuali `ADMIN_PASSWORD` kosong.
+- Masuk dengan Google: isi Client ID dan secret di `/ops/services`, lalu daftarkan Redirect URI yang tampil di kartunya. Selama aktif, akun baru hanya bisa dibuat lewat Google.
+- Chatbot halaman utama: buat alur Chat Trigger, AI Agent, dan memori di n8n (Response Mode: When Last Node Finishes), aktifkan, lalu tempel Production URL-nya di `/ops/services`.
+- Alamat lengkap dan titik Google Maps wajib diisi klien sebelum Final Proof bisa dikunci.
 - Tugas standar di `/ops/board` dibuat otomatis saat DP lunas dan ikut maju bersama status pesanan.
 - Produk yang dihapus di `/ops/inventory` bisa dipulihkan; stoknya harus nol dan tidak dipakai pesanan berjalan.
 - Gambar AI di Studio butuh `GEMINI_API_KEY`, `OPENAI_API_KEY`, atau `ANTHROPIC_API_KEY`. Harga paket kredit dan biaya per gambar ada di `src/lib/credits.ts` dan masih **angka contoh**.

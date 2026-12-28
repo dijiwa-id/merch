@@ -1,16 +1,17 @@
 import "server-only";
 import { access, constants } from "node:fs/promises";
-import { cfg, cfgSource, loadConfig, seal, type ConfigKey } from "./config.ts";
+import { CALLBACK, TOKEN_URL, cfg, cfgSource, loadConfig, seal, type ConfigKey } from "./config.ts";
+import { replyOf } from "./chat.ts";
 import { DATA_DIR, query, tx } from "./db.ts";
 import { HttpError, text } from "./http.ts";
 import { payMode } from "./payments.ts";
 
-export type KeyField = { k: ConfigKey; label: string; type: "secret" | "url" | "flag"; help?: string };
+export type KeyField = { k: ConfigKey; label: string; type: "secret" | "url" | "flag" | "text"; help?: string };
 type Values = Partial<Record<ConfigKey, string>>;
 type Service = { id: string; group: string; name: string; about: string; link?: string; keys: KeyField[]; /** Melempar HttpError dengan alasan bila gagal; hasilnya catatan singkat. */ test: (v: (k: ConfigKey) => string) => Promise<string> };
 
-const call = async (who: string, url: string, init: RequestInit = {}) => {
-  try { return await fetch(url, { ...init, cache: "no-store", signal: AbortSignal.timeout(10_000) }); }
+const call = async (who: string, url: string, init: RequestInit = {}, wait = 10_000) => {
+  try { return await fetch(url, { ...init, cache: "no-store", signal: AbortSignal.timeout(wait) }); }
   catch { throw new HttpError(502, `${who} tidak bisa dihubungi. Periksa koneksi server lalu coba lagi.`); }
 };
 /** Hanya membaca daftar model: tidak memakai kuota gambar. */
@@ -22,6 +23,16 @@ const models = (who: string, url: string, headers: (key: string) => Record<strin
 };
 
 const SERVICES: Service[] = [
+  { id: "google", group: "Akun pelanggan", name: "Masuk dengan Google", about: "Pelanggan mendaftar dan masuk dengan akun Gmail atau Google Workspace. Selama tersambung, akun baru hanya bisa dibuat lewat Google.", link: "https://console.cloud.google.com/auth/clients", keys: [
+    { k: "GOOGLE_CLIENT_ID", label: "Client ID", type: "text", help: "Google Cloud Console, Google Auth Platform, Clients, jenis Web application." }, { k: "GOOGLE_CLIENT_SECRET", label: "Client secret", type: "secret" }],
+    async test(v) {
+      if (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(v("GOOGLE_CLIENT_ID"))) throw new HttpError(400, "Client ID harus berakhiran .apps.googleusercontent.com.");
+      // Kode palsu: Google memeriksa ID dan secret lebih dulu, lalu menolak kodenya. Tidak ada akun yang disentuh.
+      const res = await call("Google", TOKEN_URL, { method: "POST", body: new URLSearchParams({ grant_type: "authorization_code", code: "tes-koneksi-dijiwa", client_id: v("GOOGLE_CLIENT_ID"), client_secret: v("GOOGLE_CLIENT_SECRET"), redirect_uri: `${process.env.SITE_URL ? new URL(process.env.SITE_URL).origin : "http://localhost:3000"}${CALLBACK}` }) });
+      const { error } = (await res.json().catch(() => ({}))) as { error?: string };
+      if (error === "invalid_grant") return "Client ID dan secret diterima.";
+      throw new HttpError(422, error === "invalid_client" || error === "unauthorized_client" ? "Google menolak Client ID atau secret ini. Salin ulang keduanya dari klien yang sama." : error === "redirect_uri_mismatch" ? "Kunci dikenal, tetapi Redirect URI belum didaftarkan. Tempel alamat di kartu ini ke klien Google, lalu coba lagi." : `Google menjawab dengan kesalahan ${error ?? res.status}. Coba lagi nanti.`);
+    } },
   { id: "midtrans", group: "Pembayaran", name: "Midtrans", about: "Menerima DP, pelunasan, dan pembelian kredit AI lewat QRIS, transfer, e-wallet, dan kartu.", link: "https://dashboard.midtrans.com", keys: [
     { k: "MIDTRANS_SERVER_KEY", label: "Server Key", type: "secret", help: "Dashboard Midtrans, Settings, Access Keys. Jangan pakai Client Key." }, { k: "MIDTRANS_PRODUCTION", label: "Mode produksi (menerima uang asli)", type: "flag", help: "Kosongkan untuk sandbox. Mengganti mode membatalkan tagihan yang belum dibayar." }],
     async test(v) {
@@ -42,6 +53,14 @@ const SERVICES: Service[] = [
       const res = await call("n8n", v("N8N_WEBHOOK_URL"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ event: "test" }) });
       if (res.ok) return "Kejadian tes diterima.";
       throw new HttpError(422, res.status === 404 ? "Webhook tidak ditemukan. Pastikan alur kerjanya aktif dan memakai Production URL." : `n8n menjawab dengan kesalahan ${res.status}.`);
+    } },
+  { id: "chatbot", group: "Otomasi", name: "Chatbot AI (n8n)", about: "Menjawab pengunjung lewat tombol Tanya dijiwa di halaman utama. Isi jawabannya sepenuhnya diatur di n8n.", link: "https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-langchain.chattrigger/", keys: [{ k: "N8N_CHAT_URL", label: "Alamat Chat Trigger atau Webhook (Production URL)", type: "url", help: "Tes koneksi mengirim satu pesan percobaan dan menunggu jawabannya." }],
+    async test(v) {
+      const res = await call("n8n", v("N8N_CHAT_URL"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "sendMessage", sessionId: "tes-koneksi", chatInput: "Halo, ini tes koneksi." }) }, 45_000);
+      if (!res.ok) throw new HttpError(422, res.status === 404 ? "Alamat tidak ditemukan. Pastikan alur kerjanya aktif dan memakai Production URL." : `n8n menjawab dengan kesalahan ${res.status}.`);
+      const reply = replyOf(await res.text());
+      if (!reply) throw new HttpError(422, "n8n menerima pesan, tetapi tidak membalas teks. Atur Response Mode ke When Last Node Finishes dan pastikan hasilnya berisi output.");
+      return `Terhubung. Jawaban: ${reply.slice(0, 120)}`;
     } },
 ];
 const find = (id: string) => SERVICES.find((s) => s.id === id) ?? (() => { throw new HttpError(404, "Layanan tidak ditemukan."); })();

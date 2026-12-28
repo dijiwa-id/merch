@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { Fragment } from "react";
 import Link from "@/components/Link";
+import { Chat } from "@/components/Chat";
 import { Coverflow } from "@/components/Coverflow";
 import { HeroStage } from "@/components/HeroStage";
 import { Offerings } from "@/components/Offerings";
 import { DraftBar, SiteFooter, SiteHeader } from "@/components/Site";
 import { Testimonials } from "@/components/Testimonials";
 import { getContent } from "@/lib/cms";
+import { cfg } from "@/lib/config";
 import { addDays, today } from "@/lib/pricing";
 import { wantsDraft } from "@/lib/session";
 import { published } from "@/lib/testimonials";
@@ -66,6 +68,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
       <div className="p-2.5"><HeroStage autoplay copy={c.hero} targetDate={addDays(today(), 45)}><SiteHeader light draft={draft} /></HeroStage></div>
       {c.layout.blocks.map((b) => b.show && <Fragment key={b.id}>{blocks[b.id]}</Fragment>)}
       <SiteFooter draft={draft} />
+      <Chat on={!!cfg("N8N_CHAT_URL")} email={c.footer.email} />
     </div>
   );
 }

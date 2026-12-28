@@ -4,7 +4,9 @@ import path from "node:path";
 import type { Tx } from "./db.ts";
 
 /** Kunci yang boleh diatur dari /ops/services. Sisanya (database, kata sandi, alamat situs) hanya dari .env. */
-export const CONFIG_KEYS = ["MIDTRANS_SERVER_KEY", "MIDTRANS_PRODUCTION", "GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "N8N_WEBHOOK_URL"] as const;
+export const CONFIG_KEYS = ["MIDTRANS_SERVER_KEY", "MIDTRANS_PRODUCTION", "GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "N8N_WEBHOOK_URL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "N8N_CHAT_URL"] as const;
+export const CALLBACK = "/api/v1/auth/google/callback";
+export const TOKEN_URL = "https://oauth2.googleapis.com/token";
 export type ConfigKey = (typeof CONFIG_KEYS)[number];
 
 // shortcut: tiap proses server memegang salinannya sendiri, muat ulang berkala begitu server lebih dari satu.

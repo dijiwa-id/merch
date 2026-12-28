@@ -1,6 +1,7 @@
 import { ResetLink } from "@/components/actions";
 import { Shell } from "@/components/ui";
 import { query } from "@/lib/db";
+import { googleOn } from "@/lib/google";
 import { can } from "@/lib/roles";
 import { staffPage } from "@/lib/session";
 import { rupiah, tanggal, type Profile } from "@/lib/types";
@@ -9,8 +10,8 @@ export const metadata = { title: "Pelanggan" };
 export default async function Customers() {
   const me = await staffPage("customers");
   // shortcut: 500 pelanggan terbaru tanpa pencarian, tambahkan pencarian saat daftarnya lebih panjang.
-  const rows = await query<Profile & { id: string; consent_at: Date; terms_version: string | null; account: boolean; orders: number; locked: number; paid: number }>(
-    `SELECT u.id, u.name, u.phone, u.email, u.company, u.address, u.consent_at, u.terms_version, u.password_hash IS NOT NULL AS account,
+  const rows = await query<Profile & { id: string; consent_at: Date; terms_version: string | null; account: boolean; verified: boolean; orders: number; locked: number; paid: number }>(
+    `SELECT u.id, u.name, u.phone, u.email, u.company, u.address, u.consent_at, u.terms_version, u.password_hash IS NOT NULL AS account, u.google_sub IS NOT NULL AS verified,
       (SELECT COUNT(*)::int FROM orders o WHERE o.user_id=u.id) AS orders,
       (SELECT COUNT(*)::int FROM orders o WHERE o.user_id=u.id AND o.status NOT IN ('DRAFT','DESIGNING')) AS locked,
       (SELECT COALESCE(SUM(p.amount),0) FROM payments p LEFT JOIN orders o ON o.id=p.order_id WHERE p.status='PAID' AND COALESCE(o.user_id,p.user_id)=u.id) AS paid
@@ -23,12 +24,12 @@ export default async function Customers() {
           <tbody className="divide-y divide-sand-200">{rows.map((u) => (
             <tr key={u.id}>
               <td className="td"><strong>{u.name}</strong>{u.company && <span className="block text-ink-muted">{u.company}</span>}</td>
-              <td className="td"><a className="font-semibold text-amber underline underline-offset-4" href={`https://wa.me/${u.phone.slice(1)}`} target="_blank" rel="noreferrer">{u.phone}</a><a className="block text-ink-muted" href={`mailto:${u.email}`}>{u.email}</a></td>
+              <td className="td"><a className="font-semibold text-amber underline underline-offset-4" href={`https://wa.me/${u.phone.slice(1)}`} target="_blank" rel="noreferrer">{u.phone}</a><a className="block text-ink-muted" href={`mailto:${u.email}`}>{u.email}</a>{u.verified && <span className="block text-xs font-semibold text-ok">Terverifikasi Google</span>}</td>
               <td className="td max-w-60 text-ink-muted">{u.address || "Belum diisi"}</td>
               <td className="td whitespace-nowrap">{u.locked} dikunci, {u.orders - u.locked} draf</td>
               <td className="td whitespace-nowrap font-mono">{rupiah(u.paid)}</td>
               <td className="td whitespace-nowrap">{tanggal(new Date(u.consent_at).toISOString())}{u.terms_version && <span className="block text-xs text-ink-muted">Setuju S&K <span className="font-mono">{u.terms_version}</span></span>}</td>
-              <td className="td">{u.account && can(me, "customers:edit") && <ResetLink id={u.id} phone={u.phone} name={u.name} />}</td>
+              <td className="td">{u.account && !(u.verified && googleOn()) && can(me, "customers:edit") && <ResetLink id={u.id} phone={u.phone} name={u.name} />}</td>
             </tr>
           ))}</tbody>
         </table></div>

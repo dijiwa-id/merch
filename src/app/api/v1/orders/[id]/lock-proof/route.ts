@@ -5,6 +5,7 @@ import { form, HttpError, phone, route, text, uuid } from "@/lib/http";
 import { getOrder, lockProof } from "@/lib/orders";
 import { notify } from "@/lib/notify";
 import { requireUser } from "@/lib/session";
+import { mapPoint, shipping } from "@/lib/shipping";
 import { npwp } from "@/lib/taxes";
 import { isEditable } from "@/lib/types";
 
@@ -18,7 +19,8 @@ export const POST = route(async (req: Request, { params }: { params: Promise<{ i
   if (STATEMENTS.some((s) => f.get(s.name) !== "yes")) throw new HttpError(400, "Setujui semua pernyataan dulu.");
   const content = await getContent(), { documents: { terms }, legal } = content, version = termsVersion(content);
   if (f.get("version") !== version) throw new HttpError(409, "Ketentuan baru saja diperbarui. Muat ulang halaman, lalu baca dan setujui lagi.");
-  const contact = { name: text(f.get("name"), 120, "Nama", 2), phone: phone(f.get("phone")), address: text(f.get("address"), 500, "Alamat", 10), npwp: npwp(f.get("npwp")) };
+  const ship = { ...shipping(Object.fromEntries(f)), map: (await mapPoint(f.get("map"))).url };
+  const contact = { name: text(f.get("name"), 120, "Nama", 2), phone: phone(f.get("phone")), ship, npwp: npwp(f.get("npwp")) };
   const files = [];
   for (const it of order.items) {
     const print = await saveImage(f.get(`print-${it.id}`), 25);
