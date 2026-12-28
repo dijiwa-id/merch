@@ -2,11 +2,11 @@ import Link from "@/components/Link";
 import { getContent } from "@/lib/cms";
 import { getUser, getStaff } from "@/lib/session";
 import { Menu } from "./Menu";
-import { Wordmark } from "./ui";
+import { UserPanel, Wordmark } from "./ui";
 
 export async function SiteHeader({ light, draft }: { light?: boolean; draft?: boolean }) {
   const { header } = await getContent(draft);
-  const staff = await getStaff(), member = !!(await getUser())?.profile;
+  const staff = await getStaff(), member = (await getUser())?.profile;
   const line = `btn-line ${light ? "!border-white/45 !bg-white/10 !text-white backdrop-blur-sm hover:!bg-white/25" : ""}`;
   return (
   <header className={`relative z-10 flex items-center justify-between gap-4 px-5 py-4 sm:px-10 sm:py-6 lg:px-14 ${light ? "text-white" : ""}`}>
@@ -16,14 +16,14 @@ export async function SiteHeader({ light, draft }: { light?: boolean; draft?: bo
     </div>
     <div className="hidden shrink-0 items-center gap-2 text-sm font-medium md:flex">
       {staff ? <Link href="/ops" className={`btn ${light ? "!bg-sand-200 !text-ink hover:!bg-white" : ""}`}>Ke dashboard</Link> : <>
-      {member ? <Link href="/orders" className={line}>Pesanan saya</Link> : <><Link href="/login" className="px-3 py-2.5 font-semibold underline-offset-8 hover:underline">Masuk</Link><Link href="/signup" className={line}>Daftar</Link></>}
+      {member ? <><Link href="/account" className="max-w-40 truncate px-3 py-2.5 font-semibold underline-offset-8 hover:underline" aria-label={`Profil dan pengaturan, ${member.name}`}>{member.name.split(" ")[0]}</Link><Link href="/orders" className={line}>Pesanan saya</Link></> : <><Link href="/login" className="px-3 py-2.5 font-semibold underline-offset-8 hover:underline">Masuk</Link><Link href="/signup" className={line}>Daftar</Link></>}
       <Link href="/onboarding" className={`btn ${light ? "!bg-sand-200 !text-ink hover:!bg-white" : ""}`}>{header.button}</Link></>}
     </div>
     <div className="md:hidden">
-      <Menu light={light} links={[...header.links, ...(member ? [{ href: "/orders", label: "Pesanan saya" }, { href: "/account", label: "Profil saya" }] : []), { href: "/order-guide", label: "Cara pesan" }]}>
+      <Menu light={light} links={[...header.links, ...(member ? [{ href: "/orders", label: "Pesanan saya" }] : []), { href: "/order-guide", label: "Cara pesan" }]}>
         {staff ? <Link href="/ops" className="btn">Ke dashboard</Link> : <>
           <Link href="/onboarding" className="btn">{header.button}</Link>
-          {!member && <div className="grid grid-cols-2 gap-3"><Link href="/login" className="btn-line">Masuk</Link><Link href="/signup" className="btn-line">Daftar</Link></div>}
+          {member ? <UserPanel name={member.name} note={member.email} /> : <div className="grid grid-cols-2 gap-3"><Link href="/login" className="btn-line">Masuk</Link><Link href="/signup" className="btn-line">Daftar</Link></div>}
         </>}
       </Menu>
     </div>

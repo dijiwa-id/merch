@@ -15,7 +15,7 @@ export default async function StudioPage({ params }: { params: Promise<{ id?: st
   const models = imageModels(), offer = models.length > 0 || process.env.NODE_ENV !== "production";
   const [paid] = await query("SELECT 1 FROM payments WHERE user_id=$1 AND kind='CREDIT' AND status='PAID' LIMIT 1", [user.id]);
   return (
-    <Shell title="Studio 3D" credits={offer || aiEnabled() ? user.credits : null} meta={<>Pesanan <span className="font-mono text-ink">{order.order_number}</span></>}>
+    <Shell user={user} title="Studio 3D" credits={offer || aiEnabled() ? user.credits : null} meta={<>Pesanan <span className="font-mono text-ink">{order.order_number}</span></>}>
       <Studio initial={await orderView(order.id)} skus={skus.filter((s) => s.is_active).map(publicSku)} packagings={packagings.map(({ code, name }) => ({ code, name }))} kits={kits} ai={aiEnabled()} credits={user.credits} aiImage={offer ? { paid: !!paid, models, images: await aiImages(user.id) } : null} />
     </Shell>
   );

@@ -18,10 +18,10 @@ export default async function Finance() {
       <ul className="mt-3 divide-y divide-sand-200 text-sm">{bought.map((p) => <li key={p.id} className="flex flex-wrap justify-between gap-x-6 gap-y-1 py-3"><span>{p.credits} kredit, lunas {tanggal(new Date(p.paid_at!).toISOString())}</span><span className="font-mono">{rupiah(p.amount)}{p.ppn > 0 && <span className="font-sans text-xs text-ink-soft">, termasuk PPN {rupiah(p.ppn)}</span>}</span></li>)}</ul>
     </section>
   );
-  if (!orders.length) return <Shell title="Finance & invoice"><Empty title="Belum ada tagihan">Tagihan DP muncul di sini setelah Anda mengunci Final Proof.</Empty>{credits}</Shell>;
+  if (!orders.length) return <Shell user={user} title="Finance & invoice"><Empty title="Belum ada tagihan">Tagihan DP muncul di sini setelah Anda mengunci Final Proof.</Empty>{credits}</Shell>;
   const total = orders.reduce((n, o) => n + o.total_price, 0), done = paid.reduce((n, p) => n + p.amount, 0);
   return (
-    <Shell title="Finance & invoice">
+    <Shell user={user} title="Finance & invoice">
       <dl className="mb-5 grid gap-4 md:grid-cols-3">{[["Total tagihan", total, ""], ["Sudah dibayar", done, "text-ok"], ["Sisa", total - done, "text-amber"]].map(([k, v, c]) => <div key={k as string} className="card !rounded-3xl p-5"><dt className="text-sm text-ink-muted">{k}</dt><dd className={`mt-1 font-mono text-2xl font-semibold ${c}`}>{rupiah(v as number)}</dd></div>)}</dl>
       <div className="card overflow-x-auto">
         <table className="w-full min-w-2xl text-sm">

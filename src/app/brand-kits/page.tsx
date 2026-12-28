@@ -8,7 +8,7 @@ export default async function BrandKits() {
   const user = await getUser();
   const kits = user ? await query<{ id: string; name: string; logo_id: string | null; ink: string; accent: string; font: string }>("SELECT * FROM brand_kits WHERE user_id=$1 ORDER BY created_at DESC", [user.id]) : [];
   return (
-    <Shell title="Brand kit" meta="Simpan logo, warna, dan huruf sekali. Terapkan di Studio dengan satu klik.">
+    <Shell user={user} title="Brand kit" meta="Simpan logo, warna, dan huruf sekali. Terapkan di Studio dengan satu klik.">
       <div className="grid items-start gap-5 xl:grid-cols-[380px_minmax(0,1fr)]">
         <KitForm />
         {kits.length === 0 ? <p className="card p-8 text-sm text-ink-muted">Belum ada brand kit tersimpan.</p> : (

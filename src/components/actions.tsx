@@ -69,7 +69,7 @@ export function AuthForm({ mode, token, next = "/orders" }: { mode: "login" | "c
 }
 export function Logout({ ops }: { ops?: boolean }) {
   const { busy, error, run } = useAction();
-  return <div className="space-y-2"><button className="btn-line" disabled={busy} onClick={() => run(async () => { await api(ops ? "ops/logout" : "auth/logout"); location.assign(ops ? "/ops/login" : "/login"); })}>Keluar</button>{error && <Notice>{error}</Notice>}</div>;
+  return <div className="space-y-2"><button className="btn-line w-full" disabled={busy} onClick={() => run(async () => { await api(ops ? "ops/logout" : "auth/logout"); location.assign(ops ? "/ops/login" : "/login"); })}>Keluar</button>{error && <Notice>{error}</Notice>}</div>;
 }
 /** Membuat tautan atur ulang lalu menyiapkan pesan ke nomor terdaftar; tim yang menekan kirim. */
 export function ResetLink({ id, phone, name }: { id: string; phone: string; name: string }) {

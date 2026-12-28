@@ -32,7 +32,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const { documents: company } = await getContent();
   const due = o.status === "PROOF_LOCKED" ? { label: "Bayar DP 50%", amount: dp, note: "Slot mesin baru terkunci setelah DP diterima." } : o.status === "QC_APPROVED" ? { label: "Bayar pelunasan", amount: o.total_price - dp, note: "Barang sudah lolos QC dan dikirim setelah pelunasan." } : null;
   return (
-    <Shell title={o.order_number} meta={<span className="flex flex-wrap items-center gap-3"><Badge status={o.status} /><span>{o.qty} paket, tiba sebelum {tanggal(o.target_date)}</span></span>}>
+    <Shell user={user} title={o.order_number} meta={<span className="flex flex-wrap items-center gap-3"><Badge status={o.status} /><span>{o.qty} paket, tiba sebelum {tanggal(o.target_date)}</span></span>}>
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-5">
           {isEditable(o.status) && <Notice tone="warn">Desain belum dikunci. <Link className="font-semibold underline" href={`/studio/canvas/${o.id}`}>Lanjutkan di Studio</Link></Notice>}

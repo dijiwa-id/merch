@@ -15,11 +15,11 @@ export const metadata = { title: "Pesanan saya" };
 export default async function Orders() {
   const user = await userPage("/orders");
   const orders = await listOrders({ userId: user.id });
-  if (!orders.length) return <Shell title="Pesanan saya"><Empty title="Belum ada pesanan">Tentukan budget dan jumlah, lalu rancang souvenir pertama Anda. Pesanan tersimpan di akun Anda.</Empty></Shell>;
+  if (!orders.length) return <Shell user={user} title="Pesanan saya"><Empty title="Belum ada pesanan">Tentukan budget dan jumlah, lalu rancang souvenir pertama Anda. Pesanan tersimpan di akun Anda.</Empty></Shell>;
   const active = orders.filter((o) => !["DRAFT", "DESIGNING", "DONE"].includes(o.status));
   const updates = await query<{ order_id: string; at: Date }>("SELECT order_id, MAX(created_at) AS at FROM order_events WHERE order_id = ANY($1) GROUP BY order_id", [active.map((o) => o.id)]);
   return (
-    <Shell title="Pesanan saya" meta={user.profile && <>Masuk sebagai {user.profile.name}, {user.profile.email}</>}>
+    <Shell user={user} title="Pesanan saya">
       <dl className="mb-5 grid gap-4 sm:grid-cols-3">
         {[["Sedang berjalan", String(active.length)], ["Masih draft", String(orders.filter((o) => isEditable(o.status)).length)], ["Nilai pesanan berjalan", rupiah(active.reduce((n, o) => n + o.total_price, 0))]].map(([k, v]) => <div key={k} className="card !rounded-3xl p-5"><dt className="text-sm text-ink-muted">{k}</dt><dd className="mt-1 font-serif text-3xl font-semibold lining-nums">{v}</dd></div>)}
       </dl>
