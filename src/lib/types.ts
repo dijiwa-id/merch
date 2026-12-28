@@ -27,8 +27,10 @@ export type Sku = {
 export type PublicSku = Omit<Sku, "base_hpp" | "margin_pct" | "publish_price" | "vendor" | "avg_cost" | "reject_buffer_pct" | "stock" | "min_stock" | "deleted_at" | "techniques" | "sizes"> & {
   techniques: Technique[]; sizes: string[]; soldOut: boolean;
 };
-export const thumbOf = (s: Pick<Sku, "model" | "image">) => s.image ?? `/thumbs/${s.model}.webp`;
-export const modelOf = (s: Pick<Sku, "model" | "model_file">) => s.model_file ?? `/models/${s.model}.glb`;
+/** Versi dari isi berkas (next.config.ts): browser menyimpannya setahun, dan perbaikan tetap langsung terlihat karena alamatnya berubah. */
+export const asset = (path: string) => (process.env.ASSET_VERSION ? `${path}?v=${process.env.ASSET_VERSION}` : path);
+export const thumbOf = (s: Pick<Sku, "model" | "image">) => s.image ?? asset(`/thumbs/${s.model}.webp`);
+export const modelOf = (s: Pick<Sku, "model" | "model_file">) => s.model_file ?? asset(`/models/${s.model}.glb`);
 export type Packaging = { code: string; name: string; hpp: number };
 
 export const STATUSES = ["DRAFT", "DESIGNING", "PROOF_LOCKED", "DP_PAID", "PREFLIGHT", "PRODUCTION", "QC_APPROVED", "FINAL_PAID", "DISPATCHED", "DONE"] as const;

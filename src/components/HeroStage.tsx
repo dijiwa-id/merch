@@ -5,7 +5,7 @@ import type { Content } from "@/lib/content";
 import { PACKAGES } from "@/lib/packages";
 import { heroDesign } from "@/lib/packstage";
 import { FEATURED } from "@/lib/pricing";
-import { SEGMENTS, rupiah, tanggal, type Segment } from "@/lib/types";
+import { SEGMENTS, asset, rupiah, tanggal, type Segment } from "@/lib/types";
 import { DotField, type Motif } from "./DotField";
 import { PackStage } from "./PackStage";
 import { Viewer3D } from "./Viewer3D";
@@ -50,7 +50,7 @@ export function HeroStage({ targetDate, copy, initial = "WEDDING", autoplay = fa
   }, []);
   // Model paket berikutnya diunduh selagi yang sekarang tampil, supaya pergantiannya tidak menunggu.
   useEffect(() => {
-    if (playing && ready === segment) for (const id of [PACKAGES[next].box, ...PACKAGES[next].slots.map((s) => s.sku)]) fetch(`/models/${id}.glb`, { priority: "low" }).catch(() => {});
+    if (playing && ready === segment) for (const id of [PACKAGES[next].box, ...PACKAGES[next].slots.map((s) => s.sku)]) fetch(asset(`/models/${id}.glb`), { priority: "low" }).catch(() => {});
   }, [playing, ready, segment, next]);
 
   // Budget yang cukup untuk paket yang sedang dilihat, dibulatkan ke langkah slider.

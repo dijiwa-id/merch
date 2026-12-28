@@ -16,7 +16,8 @@ export function PackStage({ segment, items, failed, focus, dir = 1, onReady, cla
   const [slide, setSlide] = useState({ x: 0, jump: false });
   const shown = useRef(segment), cleared = useRef<Promise<void>>(undefined), done = useRef(onReady);
   done.current = onReady;
-  const [alive, setAlive] = useState(false);
+  /** Nomor viewer yang sedang hidup, 0 selama belum ada: viewer pengganti memuat ulang isinya. */
+  const [alive, setAlive] = useState(0), [round, setRound] = useState(0);
   const name = PACKAGES[segment].name;
   // Menggeser slider mengirim daftar baru dengan isi yang sama; adegan hanya disusun ulang kalau isinya memang berubah.
   const scene = items && JSON.stringify([segment, items.map((i) => [i.sku.code, i.sku.model, i.sku.model_file, i.technique])]);
@@ -26,10 +27,12 @@ export function PackStage({ segment, items, failed, focus, dir = 1, onReady, cla
     import("@/lib/viewer").then(({ createViewer }) => {
       if (gone) return;
       viewer.current = createViewer(canvas.current!);
-      setAlive(true);
+      // HP sering mengambil kembali memori grafis saat pindah aplikasi; begitu kembali, panggung disusun ulang.
+      canvas.current!.addEventListener("webglcontextrestored", () => { if (!gone) setRound((n) => n + 1); }, { once: true });
+      setAlive(round + 1);
     }).catch((e) => { console.error(e); if (!gone) setState("failed"); });
-    return () => { gone = true; viewer.current?.dispose(); viewer.current = null; };
-  }, []);
+    return () => { gone = true; setAlive(0); viewer.current?.dispose(); viewer.current = null; };
+  }, [round]);
 
   // Paket lama bergeser keluar dulu; isinya baru diganti setelah tidak terlihat.
   useEffect(() => {
@@ -71,7 +74,7 @@ export function PackStage({ segment, items, failed, focus, dir = 1, onReady, cla
   const broken = state === "failed" || (failed && !items);
   return (
     <div className={`relative ${className}`}>
-      <canvas style={{ transform: `translateX(${slide.x * 9}%) scale(${slide.x ? 0.95 : 1})`, transitionDuration: slide.jump ? "0s" : slide.x ? `${OUT}ms` : "1100ms" }} ref={canvas} tabIndex={0} role="img" aria-label={`${name} 3D${items ? `: ${items.map((i) => i.sku.name).join(", ")}` : ""}. Geser atau tekan tombol panah untuk memutar.`}
+      <canvas key={round} style={{ transform: `translateX(${slide.x * 9}%) scale(${slide.x ? 0.95 : 1})`, transitionDuration: slide.jump ? "0s" : slide.x ? `${OUT}ms` : "1100ms" }} ref={canvas} tabIndex={0} role="img" aria-label={`${name} 3D${items ? `: ${items.map((i) => i.sku.name).join(", ")}` : ""}. Geser atau tekan tombol panah untuk memutar.`}
         className={`block size-full cursor-grab touch-pan-y [mask-image:linear-gradient(to_right,transparent,#000_7%,#000_93%,transparent)] transition-[transform,opacity] ease-[cubic-bezier(.22,.8,.24,1)] active:cursor-grabbing ${state === "ready" ? "opacity-100" : "opacity-0"}`} />
       {broken ? <img src={`/packs/${segment.toLowerCase()}.webp`} alt={name} className="absolute inset-0 m-auto max-h-[80%] max-w-[88%] rounded-3xl object-contain" />
         : state === "loading" && <div key={segment} className="pointer-events-none absolute inset-0 grid animate-late" style={{ animationDelay: slide.x ? "1.4s" : undefined }}><Loader><span className="opacity-70">Menyiapkan {name.toLowerCase()}…</span></Loader></div>}

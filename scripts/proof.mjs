@@ -7,7 +7,7 @@ import { chromium } from "playwright";
 const base = process.argv[2] ?? "http://localhost:3000";
 const { outputFiles } = buildSync({
   stdin: { resolveDir: process.cwd(), loader: "ts", contents: 'import * as a from "./src/lib/artwork.ts"; import * as t from "./src/lib/types.ts"; import * as p from "./src/lib/preflight.ts"; import { FULL_BLEED } from "./src/lib/patterns.ts"; Object.assign(window, { A: { ...a, ...t, ...p, FULL_BLEED } });' },
-  bundle: true, format: "iife", write: false,
+  bundle: true, format: "iife", write: false, define: { "process.env.ASSET_VERSION": '""' },
 });
 const { skus } = JSON.parse(readFileSync(existsSync("db/seed.json") ? "db/seed.json" : "db/seed.example.json", "utf8"));
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });

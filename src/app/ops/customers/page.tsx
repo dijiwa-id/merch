@@ -14,7 +14,8 @@ export default async function Customers() {
     `SELECT u.id, u.name, u.phone, u.email, u.company, u.address, u.consent_at, u.terms_version, u.password_hash IS NOT NULL AS account, u.google_sub IS NOT NULL AS verified,
       (SELECT COUNT(*)::int FROM orders o WHERE o.user_id=u.id) AS orders,
       (SELECT COUNT(*)::int FROM orders o WHERE o.user_id=u.id AND o.status NOT IN ('DRAFT','DESIGNING')) AS locked,
-      (SELECT COALESCE(SUM(p.amount),0) FROM payments p LEFT JOIN orders o ON o.id=p.order_id WHERE p.status='PAID' AND COALESCE(o.user_id,p.user_id)=u.id) AS paid
+      COALESCE((SELECT SUM(p.amount) FROM orders o JOIN payments p ON p.order_id=o.id WHERE o.user_id=u.id AND p.status='PAID'),0)
+        + COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.user_id=u.id AND p.order_id IS NULL AND p.status='PAID'),0) AS paid
      FROM users u WHERE u.consent_at IS NOT NULL ORDER BY u.consent_at DESC LIMIT 500`);
   return (
     <Shell title="Pelanggan" staff={me} meta="Semua yang sudah mengisi data diri, termasuk yang belum jadi memesan.">

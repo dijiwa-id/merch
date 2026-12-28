@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { asset } from "./types.ts";
 
 export type Technique = "UV_PRINT" | "DTF" | "LASER_ENGRAVE" | "EMBOSS" | "EMBROIDERY" | "3D_PRINT";
 
@@ -375,7 +376,7 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
     let t = textures.get(id);
     if (!t) {
       // A texture that fails to load leaves a plain material; it must not block the studio.
-      const wait = new Promise<void>((done) => (t = images.load(`/textures/${name}.jpg`, () => done(), undefined, () => done()))).then(() => {
+      const wait = new Promise<void>((done) => (t = images.load(asset(`/textures/${name}.jpg`), () => done(), undefined, () => done()))).then(() => {
         pending.delete(wait);
         wake();
       });
@@ -700,7 +701,7 @@ export function createViewer(canvas: HTMLCanvasElement): Viewer {
   }
 
   async function fetchPart(id: string, file: string | null | undefined, on: Layer, prop = false): Promise<Part> {
-    const gltf = await loader.loadAsync(file ?? `/models/${encodeURIComponent(id)}.glb`);
+    const gltf = await loader.loadAsync(file ?? asset(`/models/${encodeURIComponent(id)}.glb`));
     const looks = new Map<string, THREE.MeshPhysicalMaterial>();
     let print: THREE.Mesh | undefined;
     gltf.scene.traverse((o) => {

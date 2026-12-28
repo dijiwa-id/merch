@@ -18,7 +18,8 @@ async function connect(): Promise<Db> {
     const { default: pg } = await import("pg");
     pg.types.setTypeParser(NUMERIC, Number);
     pg.types.setTypeParser(DATE, (v) => v);
-    const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+    // Batas waktu: database yang macet menggagalkan satu permintaan, bukan menahan semua koneksi. JIT dimatikan karena menyusun query-nya lebih lama daripada menjalankannya.
+    const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 10_000, statement_timeout: 60_000, query_timeout: 65_000, idle_in_transaction_session_timeout: 60_000, keepAlive: true, options: "-c jit=off" });
     // Tanpa pendengar ini, koneksi menganggur yang diputus server database mematikan proses Node.
     pool.on("error", (e) => console.error("PostgreSQL", e.message));
     // Satu kiriman adalah satu transaksi: proses lain yang menyala bersamaan menunggu, bukan ikut membuat tabel yang sama.
@@ -27,16 +28,21 @@ async function connect(): Promise<Db> {
       query: async (sql, params) => (await pool.query(sql, params)).rows,
       async tx(fn) {
         const c = await pool.connect();
+        // Pool melepas pendengarnya selama koneksi dipakai; tanpa ini, database yang putus di tengah transaksi mematikan proses Node.
+        let broken = false;
+        const lost = (e: Error) => { broken = true; console.error("PostgreSQL", e.message); };
+        c.on("error", lost);
         try {
           await c.query("BEGIN");
           const out = await fn({ query: async (sql, params) => (await c.query(sql, params)).rows });
           await c.query("COMMIT");
           return out;
         } catch (e) {
-          await c.query("ROLLBACK");
+          await c.query("ROLLBACK").catch(lost);
           throw e;
         } finally {
-          c.release();
+          c.off("error", lost);
+          c.release(broken);
         }
       },
     };

@@ -1,8 +1,11 @@
 # Demo di satu VPS: docker compose up -d --build. Isi .env dulu, lihat "Memasang di VPS" di README.
+# Log Docker tidak dibatasi secara bawaan dan lama-lama memenuhi disk VPS.
+x-log: &log { driver: json-file, options: { max-size: 10m, max-file: "3" } }
 services:
   app:
     build: .
     restart: unless-stopped
+    logging: *log
     env_file: .env
     environment:
       DATABASE_URL: postgres://dijiwa:${POSTGRES_PASSWORD:?isi POSTGRES_PASSWORD di .env}@db:5432/dijiwa
@@ -19,6 +22,7 @@ services:
   db:
     image: postgres:18-alpine
     restart: unless-stopped
+    logging: *log
     environment:
       POSTGRES_USER: dijiwa
       POSTGRES_DB: dijiwa
@@ -31,6 +35,7 @@ services:
   web:
     image: caddy:2-alpine
     restart: unless-stopped
+    logging: *log
     ports: ["80:80", "443:443"]
     environment:
       SITE_URL: ${SITE_URL}

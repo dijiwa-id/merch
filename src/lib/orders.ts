@@ -1,6 +1,7 @@
 import "server-only";
 import { followOrder, planOrder } from "./tasks.ts";
 import { randomUUID } from "node:crypto";
+import { cache } from "react";
 import { suited } from "./concepts.ts";
 import { query, tx, type Tx } from "./db.ts";
 import { HttpError, date, design as parseDesign, int, oneOf, text, uuid } from "./http.ts";
@@ -15,17 +16,17 @@ import { isEditable, type Design, type Order, type Packaging, type PublicSku, ty
 export const publicSku = ({ base_hpp: _b, margin_pct: _m, publish_price: _p, vendor: _v, avg_cost: _a, reject_buffer_pct: _r, stock: _s, min_stock: _n, deleted_at: _d, techniques, sizes, ...s }: Sku): PublicSku =>
   ({ ...s, soldOut: !inStock({ ...s, reject_buffer_pct: _r, stock: _s } as Sku, s.moq), techniques: techniques.map((t) => t.code), sizes: sizes.map((x) => x.label) });
 
-export async function catalog(t: Tx = { query }) {
+/** Sekali per halaman, walau dipanggil beberapa bagian. */
+export const catalog = cache(async (t: Tx = { query }) => {
   const skus = await t.query<Sku>("SELECT * FROM skus ORDER BY name");
   const packagings = await t.query<Packaging>("SELECT * FROM packagings ORDER BY hpp");
   const load = await t.query<{ technique: Technique; daily_capacity: number; backlog: number }>(
     `SELECT m.technique, m.daily_capacity, COALESCE(SUM(o.qty),0)::int AS backlog FROM machines m
-     LEFT JOIN order_items i ON i.technique=m.technique
-     LEFT JOIN orders o ON o.id=i.order_id AND o.status IN ('DP_PAID','PREFLIGHT','PRODUCTION')
+     LEFT JOIN (SELECT i.technique, o.qty FROM orders o JOIN order_items i ON i.order_id=o.id WHERE o.status IN ('DP_PAID','PREFLIGHT','PRODUCTION')) o ON o.technique=m.technique
      GROUP BY m.technique, m.daily_capacity`);
   const capacity: Capacity = Object.fromEntries(load.map((r) => [r.technique, { daily: r.daily_capacity, backlog: r.backlog }]));
   return { skus, packagings, capacity, tax: await getTax(t) };
-}
+});
 type Catalog = Awaited<ReturnType<typeof catalog>>;
 
 const ORDER = `SELECT o.id, o.order_number, o.user_id, o.segment, o.target_date, o.total_budget, o.total_price, o.ppn, o.tax, o.qty, o.packaging, o.status, o.rev, o.tracking_number, o.created_at,

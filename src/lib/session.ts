@@ -17,7 +17,7 @@ const cookie = (maxAge: number) => ({ httpOnly: true, sameSite: "lax", path: "/"
 export const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
 /** Cookie berisi token sesi akun, atau UUID tamu selama akun belum dibuat. Satu browser hanya punya satu peran: selama masuk sebagai tim, tidak ada pelanggan. */
-export async function getUser() {
+export const getUser = cache(async () => {
   if (await getStaff()) return null;
   const value = (await cookies()).get(USER)?.value ?? "";
   const guest = isUuid(value);
@@ -28,14 +28,14 @@ export async function getUser() {
        password_hash IS NOT NULL AND google_sub IS NOT NULL AS verified, COALESCE(password_hash NOT LIKE 'google:%', FALSE) AS has_password
      FROM users WHERE ${guest ? "id=$1 AND password_hash IS NULL" : "id=(SELECT user_id FROM sessions WHERE token_hash=$1 AND expires_at>NOW())"}`, [guest ? value : sha(value)]);
   return u ?? null;
-}
+});
 /** Halaman pribadi: tanpa sesi, pelanggan diarahkan masuk lalu kembali ke sini. */
 export async function userPage(path: string) {
   return (await getUser()) ?? redirect(`/login?next=${encodeURIComponent(path)}`);
 }
 export async function startSession(userId: string) {
   const token = randomBytes(32).toString("hex");
-  await query("DELETE FROM sessions WHERE user_id=$1 AND expires_at<NOW()", [userId]);
+  await query("DELETE FROM sessions WHERE expires_at<NOW()");
   await query("INSERT INTO sessions VALUES ($1,$2,NOW() + INTERVAL '30 days')", [sha(token), userId]);
   const jar = await cookies();
   jar.set(USER, token, cookie(30 * 86400));

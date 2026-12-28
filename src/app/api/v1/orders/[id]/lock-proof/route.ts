@@ -4,7 +4,7 @@ import { saveImage } from "@/lib/files";
 import { form, HttpError, phone, route, text, uuid } from "@/lib/http";
 import { getOrder, lockProof } from "@/lib/orders";
 import { notify } from "@/lib/notify";
-import { requireUser } from "@/lib/session";
+import { limit, requireUser } from "@/lib/session";
 import { mapPoint, shipping } from "@/lib/shipping";
 import { npwp } from "@/lib/taxes";
 import { isEditable } from "@/lib/types";
@@ -15,6 +15,7 @@ export const POST = route(async (req: Request, { params }: { params: Promise<{ i
   const order = await getOrder(id);
   if (order.user_id !== user.id) throw new HttpError(404, "Pesanan tidak ditemukan.");
   if (!isEditable(order.status)) throw new HttpError(409, "Final Proof sudah dikunci.");
+  await limit("unggah", 100);
   const f = await form(req);
   if (STATEMENTS.some((s) => f.get(s.name) !== "yes")) throw new HttpError(400, "Setujui semua pernyataan dulu.");
   const content = await getContent(), { documents: { terms }, legal } = content, version = termsVersion(content);

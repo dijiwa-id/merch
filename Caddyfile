@@ -8,3 +8,7 @@
 	header X-Robots-Tag "noindex, nofollow"
 	reverse_proxy app:3000
 }
+# Alamat lain, misalnya IP server, dialihkan ke SITE_URL; tanpa ini Caddy menjawab dengan halaman kosong.
+{$OTHER_HOSTS:http://} {
+	redir {$SITE_URL}{uri}
+}

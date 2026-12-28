@@ -13,7 +13,8 @@ export function Viewer3D({ sku, design, technique, view = "hero", spin = false, 
   const viewer = useRef<Viewer | null>(null);
   const art = useRef<HTMLCanvasElement | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
-  const [alive, setAlive] = useState(false);
+  /** Nomor viewer yang sedang hidup, 0 selama belum ada: viewer pengganti memuat ulang isinya. */
+  const [alive, setAlive] = useState(0), [round, setRound] = useState(0);
   const ready = useRef(onReady);
   ready.current = onReady;
 
@@ -22,10 +23,12 @@ export function Viewer3D({ sku, design, technique, view = "hero", spin = false, 
     import("@/lib/viewer").then(({ createViewer }) => {
       if (gone) return;
       viewer.current = createViewer(canvas.current!);
-      setAlive(true);
+      // HP sering mengambil kembali memori grafis saat pindah aplikasi; begitu kembali, panggung disusun ulang.
+      canvas.current!.addEventListener("webglcontextrestored", () => { if (!gone) setRound((n) => n + 1); }, { once: true });
+      setAlive(round + 1);
     }).catch((e) => { console.error(e); if (!gone) { setState("failed"); ready.current?.(false); } });
-    return () => { gone = true; viewer.current?.dispose(); viewer.current = null; };
-  }, []);
+    return () => { gone = true; setAlive(0); viewer.current?.dispose(); viewer.current = null; };
+  }, [round]);
 
   useEffect(() => {
     if (!alive) return;
@@ -58,7 +61,7 @@ export function Viewer3D({ sku, design, technique, view = "hero", spin = false, 
 
   return (
     <div className={`relative ${className}`}>
-      <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Model 3D ${sku.name} dengan desain Anda. Geser atau tekan tombol panah untuk memutar.`}
+      <canvas key={round} ref={canvas} tabIndex={0} role="img" aria-label={`Model 3D ${sku.name} dengan desain Anda. Geser atau tekan tombol panah untuk memutar.`}
         className={`block size-full cursor-grab touch-pan-y transition-opacity duration-500 active:cursor-grabbing ${state === "ready" ? "opacity-100" : "opacity-0"}`} />
       {state === "loading" && <Loader className="pointer-events-none absolute inset-0"><span className="opacity-70">Menyiapkan model 3D…</span></Loader>}
       {state === "failed" && (

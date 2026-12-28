@@ -6,7 +6,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 
 const ROOT = new URL("../../", import.meta.url).pathname, opt = { out: "public/packs", size: 900, bg: "#F4F1EA", focus: "", yaw: 0, app: "" }, only = [];
 for (let i = 2, a = process.argv; i < a.length; i++) a[i].startsWith("--") ? (opt[a[i].slice(2)] = a[++i]) : only.push(a[i]);
-const js = (await build({ stdin: { contents: `export { createViewer } from "./src/lib/viewer.ts"; export { packParts } from "./src/lib/packstage.ts";`, resolveDir: ROOT, loader: "ts" }, bundle: true, write: false, format: "esm" })).outputFiles[0].text;
+const js = (await build({ stdin: { contents: `export { createViewer } from "./src/lib/viewer.ts"; export { packParts } from "./src/lib/packstage.ts";`, resolveDir: ROOT, loader: "ts" }, bundle: true, write: false, define: { "process.env.ASSET_VERSION": '""' }, format: "esm" })).outputFiles[0].text;
 const { skus } = JSON.parse(await readFile(`${ROOT}db/seed.json`, "utf8"));
 const home = opt.app ? await (await fetch(opt.app)).text() : "";
 const head = `<!doctype html><html>${(home.match(/<link[^>]*rel="stylesheet"[^>]*>/g) ?? []).join("")}<body class="${home.match(/<body[^>]*class="([^"]*)"/)?.[1] ?? ""}" style="margin:0"></body>`;

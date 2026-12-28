@@ -64,7 +64,7 @@ for (let i = 2, a = process.argv; i < a.length; i++) a[i].startsWith("--") ? (op
 
 const js = (await build({
   stdin: { contents: `export * from "./src/lib/viewer.ts"`, resolveDir: ROOT, loader: "ts" },
-  bundle: true, write: false, format: "esm",
+  bundle: true, write: false, format: "esm", define: { "process.env.ASSET_VERSION": '""' },
 })).outputFiles[0].text;
 const logo = await readFile(`${ROOT}public/logo.svg`, "utf8");
 const types = { js: "text/javascript", jpg: "image/jpeg", glb: "model/gltf-binary" };

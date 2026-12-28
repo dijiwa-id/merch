@@ -138,6 +138,7 @@ ALTER TABLE payments ALTER COLUMN order_id DROP NOT NULL;
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id);
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS credits INT;
 CREATE INDEX IF NOT EXISTS payments_user ON payments(user_id);
+CREATE INDEX IF NOT EXISTS payments_order ON payments(order_id);
 
 CREATE TABLE IF NOT EXISTS ai_images (
   file_id UUID PRIMARY KEY REFERENCES files(id),
