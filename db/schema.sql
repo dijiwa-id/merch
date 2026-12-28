@@ -1,0 +1,166 @@
+CREATE TABLE IF NOT EXISTS users (
+  id UUID PRIMARY KEY,
+  credits INT NOT NULL DEFAULT 5 CHECK (credits >= 0),
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS files (
+  id UUID PRIMARY KEY,
+  mime VARCHAR(40) NOT NULL,
+  width INT NOT NULL,
+  height INT NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS machines (
+  technique VARCHAR(40) PRIMARY KEY,
+  name VARCHAR(120) NOT NULL,
+  daily_capacity INT NOT NULL CHECK (daily_capacity > 0)
+);
+
+CREATE TABLE IF NOT EXISTS packagings (
+  code VARCHAR(32) PRIMARY KEY,
+  name VARCHAR(120) NOT NULL,
+  hpp NUMERIC(12,2) NOT NULL CHECK (hpp >= 0)
+);
+
+CREATE TABLE IF NOT EXISTS skus (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  code VARCHAR(32) UNIQUE NOT NULL,          -- juga nama berkas model 3D
+  name VARCHAR(120) NOT NULL,
+  category VARCHAR(60) NOT NULL,
+  description TEXT NOT NULL,
+  techniques JSONB NOT NULL,                 -- [{code, hpp, setup_fee}]; pertama = bawaan
+  sizes JSONB NOT NULL,                      -- [{label, hpp}]; pertama = bawaan
+  segments JSONB NOT NULL,                   -- {WEDDING, CORPORATE, UMKM}: kecocokan 0-3
+  surface VARCHAR(7),                        -- warna tetap area cetak; NULL = mengikuti warna produk
+  tintable BOOLEAN NOT NULL,                 -- warna produk bisa dipilih pelanggan
+  moq INT NOT NULL CHECK (moq > 0),
+  base_hpp NUMERIC(12,2) NOT NULL CHECK (base_hpp >= 0),
+  margin_pct NUMERIC(5,2) NOT NULL DEFAULT 40 CHECK (margin_pct >= 30 AND margin_pct < 90),
+  reject_buffer_pct NUMERIC(5,2) NOT NULL DEFAULT 3 CHECK (reject_buffer_pct BETWEEN 0 AND 20),
+  print_area_spec JSONB NOT NULL,            -- {width_mm, height_mm, bleed_mm, min_dpi}
+  lead_time_days INT NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+CREATE SEQUENCE IF NOT EXISTS order_seq;
+
+CREATE TABLE IF NOT EXISTS orders (
+  id UUID PRIMARY KEY,
+  order_number VARCHAR(32) UNIQUE NOT NULL,
+  user_id UUID NOT NULL REFERENCES users(id),
+  segment VARCHAR(20) NOT NULL,
+  target_date DATE NOT NULL,
+  total_budget NUMERIC(14,2) NOT NULL,
+  total_price NUMERIC(14,2) NOT NULL,
+  qty INT NOT NULL,
+  packaging VARCHAR(32) NOT NULL REFERENCES packagings(code),
+  status VARCHAR(32) NOT NULL DEFAULT 'DRAFT',
+  rev INT NOT NULL DEFAULT 0,                -- naik tiap edit; mencegah proof basi terkunci
+  contact_name VARCHAR(120),
+  contact_phone VARCHAR(20),
+  shipping_address TEXT,
+  tracking_number VARCHAR(80),
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS orders_user ON orders(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS orders_status ON orders(status, target_date);
+
+CREATE TABLE IF NOT EXISTS order_items (
+  id UUID PRIMARY KEY,
+  order_id UUID NOT NULL REFERENCES orders(id),
+  position INT NOT NULL,
+  sku_id UUID NOT NULL REFERENCES skus(id),
+  technique VARCHAR(40) NOT NULL REFERENCES machines(technique),
+  size VARCHAR(40) NOT NULL,
+  design JSONB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS order_items_order ON order_items(order_id);
+
+CREATE TABLE IF NOT EXISTS design_proofs (
+  id UUID PRIMARY KEY,
+  order_id UUID NOT NULL REFERENCES orders(id),
+  item_id UUID NOT NULL REFERENCES order_items(id),
+  version INT NOT NULL DEFAULT 1,
+  prompt_context JSONB NOT NULL,             -- salinan beku item + desain saat dikunci
+  mockup_url TEXT NOT NULL,
+  print_file_url TEXT NOT NULL,
+  qa_score INT NOT NULL,
+  qa_flags JSONB NOT NULL,
+  spelling_approved BOOLEAN NOT NULL,
+  is_locked BOOLEAN NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE (item_id, version)
+);
+
+CREATE TABLE IF NOT EXISTS payments (
+  id UUID PRIMARY KEY,
+  order_id UUID NOT NULL REFERENCES orders(id),
+  kind VARCHAR(10) NOT NULL,                 -- DP | FINAL
+  gateway_id VARCHAR(50) UNIQUE NOT NULL,
+  amount NUMERIC(14,2) NOT NULL,
+  status VARCHAR(10) NOT NULL DEFAULT 'PENDING', -- PENDING | PAID | EXPIRED
+  redirect_url TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  paid_at TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS payments_open ON payments(order_id, kind) WHERE status <> 'EXPIRED';
+
+CREATE TABLE IF NOT EXISTS order_events (
+  id BIGSERIAL PRIMARY KEY,
+  order_id UUID NOT NULL REFERENCES orders(id),
+  status VARCHAR(32) NOT NULL,
+  note TEXT,
+  file_id UUID REFERENCES files(id),
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS order_events_order ON order_events(order_id, id);
+
+CREATE TABLE IF NOT EXISTS brand_kits (
+  id UUID PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id),
+  name VARCHAR(60) NOT NULL,
+  logo_id UUID REFERENCES files(id),
+  ink VARCHAR(7) NOT NULL,
+  accent VARCHAR(7) NOT NULL,
+  font VARCHAR(10) NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS brand_kits_user ON brand_kits(user_id);
+
+-- Pembelian kredit AI memakai tabel payments yang sama: kind CREDIT, tanpa pesanan.
+ALTER TABLE payments ALTER COLUMN order_id DROP NOT NULL;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id);
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS credits INT;
+CREATE INDEX IF NOT EXISTS payments_user ON payments(user_id);
+
+CREATE TABLE IF NOT EXISTS ai_images (
+  file_id UUID PRIMARY KEY REFERENCES files(id),
+  user_id UUID NOT NULL REFERENCES users(id),
+  model VARCHAR(20) NOT NULL,
+  prompt VARCHAR(300) NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ai_images_user ON ai_images(user_id, created_at DESC);
+
+-- Data diri pelanggan; consent_at = waktu pelanggan menyetujui pemakaian datanya.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS name VARCHAR(120);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(20);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(254);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS company VARCHAR(120);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS address TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS consent_at TIMESTAMPTZ;
+-- Salinan saat proof dikunci, supaya invoice lama tidak ikut berubah ketika profil diedit.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS contact_email VARCHAR(254);
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS contact_company VARCHAR(120);
+
+-- Akun pelanggan. Tanpa password_hash = tamu, dikenali dari UUID di cookie; sesudah mendaftar hanya token sesi yang berlaku.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email) WHERE password_hash IS NOT NULL;
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash CHAR(64) PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id),
+  expires_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);

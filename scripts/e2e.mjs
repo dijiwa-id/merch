@@ -1,0 +1,152 @@
+// Siklus penuh DRAFT -> DONE plus percobaan curang. Jalankan terhadap `npm run dev`:
+//   ADMIN_PASSWORD=... (kalau diatur) OPS_PASSWORD=... node scripts/e2e.mjs [http://localhost:3000]
+import assert from "node:assert/strict";
+import { deflateSync, crc32 } from "node:zlib";
+
+const base = process.argv[2] ?? "http://localhost:3000";
+const client = () => {
+  const jar = {};
+  const call = async (path, method = "POST", payload) => {
+    const form = payload instanceof FormData;
+    const res = await fetch(`${base}/api/v1/${path}`, { method, headers: { cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join("; "), ...(form || !payload ? {} : { "content-type": "application/json" }) }, body: form ? payload : payload && JSON.stringify(payload) });
+    for (const c of res.headers.getSetCookie()) { const [kv] = c.split(";"); const i = kv.indexOf("="); jar[kv.slice(0, i)] = kv.slice(i + 1); }
+    return { status: res.status, data: res.headers.get("content-type")?.includes("json") ? await res.json() : null };
+  };
+  return Object.assign(call, { jar });
+};
+const png = (w, h) => {
+  const chunk = (type, data) => { const b = Buffer.concat([Buffer.from(type), data]), len = Buffer.alloc(4), crc = Buffer.alloc(4); len.writeUInt32BE(data.length); crc.writeUInt32BE(crc32(b)); return Buffer.concat([len, b, crc]); };
+  const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8;
+  return new Blob([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(Buffer.alloc((w + 1) * h, 120))), chunk("IEND", Buffer.alloc(0))]);
+};
+const ok = (r, status = 200) => { assert.equal(r.status, status, JSON.stringify(r.data)); return r.data; };
+const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+
+const me = client(), thief = client(), ops = client();
+const brief = { segment: "WEDDING", budget: 15_000_000, qty: 200, targetDate: day(45) };
+
+const { tiers } = ok(await me("budget/allocate", "POST", brief));
+assert.equal(tiers.length, 3);
+assert.ok(!/hpp|margin/i.test(JSON.stringify(tiers)), "biaya internal bocor ke pelanggan");
+ok(await me("budget/allocate", "POST", { ...brief, qty: -5 }), 400);
+ok(await me("budget/allocate", "POST", { ...brief, targetDate: "2027-02-31" }), 400);
+
+const tier = tiers.at(-1);
+const make = { ...brief, mood: "luxury", main: "Raka & Nadia", sub: "25 . 01 . 2027", packaging: tier.packaging.code, skus: tier.items.map((i) => i.sku.code) };
+const who = { name: "Raka Uji", phone: "0812-3456-7890", email: `Raka${Date.now()}@Example.com`, password: "rahasia-123", company: "", address: "", consent: "yes" };
+ok(await me("orders", "POST", make), 400); // belum mengisi data diri
+for (const salah of [{ phone: "0812" }, { email: "raka@" }, { name: "" }, { consent: "" }, { password: "pendek" }]) ok(await me("profile", "PUT", { ...who, ...salah }), 400);
+const saved = ok(await me("profile", "PUT", who));
+assert.equal(saved.phone, "+6281234567890");
+assert.equal(saved.email, who.email.toLowerCase());
+assert.ok(!("password" in saved));
+ok(await me("orders", "POST", { ...make, segment: "CORPORATE" }), 400); // korporat wajib nama perusahaan
+const { id } = ok(await me("orders", "POST", make));
+ok(await me("orders", "POST", { ...make, skus: ["tidak-ada"] }), 400);
+
+let view = ok(await me(`orders/${id}`, "PATCH", { qty: 210 }));
+assert.equal(view.order.total_price, view.total);
+ok(await me(`orders/${id}`, "PATCH", { qty: 5 }), 409);
+ok(await me(`orders/${id}`, "PATCH", { items: [{ id: view.order.items[0].id, technique: "PALSU" }] }), 400);
+ok(await me(`orders/${id}`, "PATCH", { items: [{ id: view.order.items[0].id, design: { ...view.order.items[0].design, qr: "javascript:alert(1)" } }] }), 400);
+await thief("brand-kits", "POST", { name: "x", ink: "#000000", accent: "#ffffff", font: "serif" });
+ok(await thief(`orders/${id}`, "PATCH", { qty: 100 }), 404);
+ok(await thief("studio/generate", "POST", { orderId: id, itemId: view.order.items[0].id, mood: "luxury" }), 404);
+
+const gen = ok(await me("studio/generate", "POST", { orderId: id, itemId: view.order.items[0].id, mood: "nusantara" }));
+assert.ok(gen.proposals.length >= 3 && gen.proposals.every((p) => p.score >= 80));
+view = ok(await me(`orders/${id}`, "PATCH", { budget: 30_000_000, items: [{ id: view.order.items[0].id, design: gen.proposals[0].design }] }));
+
+// Kredit AI: gambar hanya untuk pembeli, dan satu pembayaran hanya dihitung sekali.
+const image = { orderId: id, itemId: view.order.items[0].id, model: "gemini", prompt: "burung merak dan melati" };
+ok(await me("studio/image", "POST", { ...image, model: "palsu" }), 400);
+ok(await thief("studio/image", "POST", image), 404);
+assert.ok([402, 503].includes((await me("studio/image", "POST", image)).status), "gambar AI tanpa membeli kredit");
+ok(await me("credits", "POST", { pack: "gratis" }), 400);
+const creditPay = ok(await me("credits", "POST", { pack: "kecil" })).url.split("/").pop();
+await Promise.all([me(`payments/${creditPay}/simulate`), me(`payments/${creditPay}/simulate`)]);
+const after = ok(await me("studio/generate", "POST", { orderId: id, itemId: view.order.items[0].id, mood: "nusantara" }));
+assert.ok(after.credits - gen.credits >= 19 && after.credits - gen.credits <= 20, "kredit tidak bertambah tepat sekali");
+
+const svg = new FormData(); svg.set("file", new Blob(["<svg onload=alert(1)>"], { type: "image/png" }), "a.png");
+ok(await me("files", "POST", svg), 415);
+
+const proof = (over = {}) => {
+  const f = new FormData();
+  for (const [k, v] of Object.entries({ rev: view.order.rev, spelling: "yes", color: "yes", name: "Raka", phone: "0812 0000 0000", address: "Jl. Contoh No. 1, Bandung", ...over })) f.set(k, String(v));
+  for (const i of view.order.items) {
+    const a = i.sku.print_area_spec, px = (mm) => Math.round(((mm + 2 * a.bleed_mm) / 25.4) * a.min_dpi);
+    f.set(`print-${i.id}`, png(over.small ? 10 : px(a.width_mm), px(a.height_mm)), "p.png");
+    f.set(`mockup-${i.id}`, png(400, 400), "m.png");
+  }
+  return f;
+};
+ok(await me(`orders/${id}/lock-proof`, "POST", proof({ spelling: "no" })), 400);
+ok(await me(`orders/${id}/lock-proof`, "POST", proof({ small: true })), 400);
+ok(await me(`orders/${id}/lock-proof`, "POST", proof({ rev: 0 })), 409);
+ok(await thief(`orders/${id}/lock-proof`, "POST", proof()), 404);
+ok(await me(`orders/${id}/pay`), 409);
+ok(await me(`orders/${id}/lock-proof`, "POST", proof()));
+ok(await me(`orders/${id}`, "PATCH", { qty: 300 }), 409);
+
+const job = (to, extra = {}) => { const f = new FormData(); f.set("to", to); for (const [k, v] of Object.entries(extra)) f.set(k, v); return [`ops/jobs/${id}/status`, "PATCH", f]; };
+ok(await me(...job("PREFLIGHT")), 401);
+ok(await ops("ops/login", "POST", { password: "salah" }), 401);
+ok(await ops("ops/login", "POST", { password: process.env.OPS_PASSWORD }));
+ok(await ops(...job("PREFLIGHT")), 409); // belum bayar DP
+
+const [a, b] = await Promise.all([me(`orders/${id}/pay`), me(`orders/${id}/pay`)]);
+assert.equal(ok(a).url, ok(b).url, "klik ganda membuat dua tagihan");
+const payId = a.data.url.split("/").pop();
+ok(await me("webhooks/payment", "POST", { order_id: `${view.order.order_number}-DP`, status_code: "200", gross_amount: "1.00", transaction_status: "settlement", signature_key: "palsu" }), 403);
+ok(await me(`payments/${payId}/simulate`));
+ok(await me(`payments/${payId}/simulate`)); // notifikasi berulang tidak mengubah apa pun
+
+ok(await ops(...job("DONE")), 409);
+ok(await ops(...job("PREFLIGHT")));
+ok(await ops(...job("PRODUCTION", { note: "cek manual ok" })));
+ok(await ops(...job("QC_APPROVED")), 400); // tanpa foto
+ok(await ops(...job("QC_APPROVED", { photo: png(50, 50) })));
+ok(await ops(...job("DISPATCHED", { tracking: "JNE123456" })), 409); // belum lunas
+ok(await me(`payments/${ok(await me(`orders/${id}/pay`)).url.split("/").pop()}/simulate`));
+ok(await ops(...job("DISPATCHED", { tracking: "JNE123456" })));
+ok(await ops(...job("DONE")));
+
+ok(await thief(`orders/${id}/reorder`), 404);
+const again = ok(await me(`orders/${id}/reorder`)).id;
+assert.notEqual(again, id);
+// Akun: pesanan bisa dibuka dari perangkat lain, dan sesi lama mati setelah keluar atau ganti kata sandi.
+const hp = client(), cek = (c, status) => c(`orders/${again}`, "PATCH", { qty: 210 }).then((r) => ok(r, status));
+ok(await thief("profile", "PUT", who), 409); // email sudah terdaftar
+ok(await hp("auth/login", "POST", { ...who, password: "salah-sekali" }), 401);
+await cek(hp, 401);
+ok(await hp("auth/login", "POST", who));
+await cek(hp, 200);
+const tamu = client(); tamu.jar.djw_session = view.order.user_id; await cek(tamu, 401); // UUID pengguna bukan kunci masuk
+const curian = client(); curian.jar.djw_session = hp.jar.djw_session;
+ok(await hp("auth/logout")); await cek(curian, 401);
+ok(await me("auth/password", "PUT", { current: "salah-sekali", password: "baru-12345" }), 400);
+ok(await hp("auth/login", "POST", who));
+ok(await me("auth/password", "PUT", { current: who.password, password: "baru-12345" }));
+await cek(hp, 401); await cek(me, 200);
+ok(await me(`ops/customers/${view.order.user_id}/reset`), 401);
+const admin = client();
+ok(await admin("ops/login", "POST", { password: process.env.ADMIN_PASSWORD || process.env.OPS_PASSWORD }));
+ok(await me("ops/settings", "PATCH", { kind: "machine", id: "DTF", value: 1 }), 401);
+ok(await admin("ops/settings", "PATCH", { kind: "machine", id: "DTF", value: 0 }), 400);
+ok(await admin("ops/settings", "PATCH", { kind: "machine", id: "TIDAK-ADA", value: 5 }), 404);
+if (process.env.ADMIN_PASSWORD) { // tim ops tidak boleh menyentuh harga, pelanggan, atau pengaturan
+  ok(await ops("ops/settings", "PATCH", { kind: "machine", id: "DTF", value: 1 }), 403);
+  ok(await ops(`ops/customers/${view.order.user_id}/reset`), 403);
+  ok(await ops(`ops/skus/${view.order.items[0].sku.id}`, "PATCH", {}), 403);
+  const palsu = client(); palsu.jar.djw_ops = ops.jar.djw_ops.replace(/^ops/, "admin");
+  ok(await palsu("ops/settings", "PATCH", { kind: "machine", id: "DTF", value: 1 }), 401);
+}
+const token = new URL(ok(await admin(`ops/customers/${view.order.user_id}/reset`)).url).searchParams.get("token");
+ok(await hp("auth/password", "PUT", { token: token.replace(/.$/, (c) => (c === "0" ? "1" : "0")), password: "reset-12345" }), 400);
+ok(await hp("auth/password", "PUT", { token, password: "reset-12345" }));
+await cek(hp, 200); await cek(me, 401);
+ok(await hp("auth/password", "PUT", { token, password: "reset-67890" }), 400); // sekali pakai
+const tebak = await Promise.all(Array.from({ length: 14 }, () => thief("auth/login", "POST", { ...who, password: "tebakan-1" })));
+assert.ok(tebak.some((r) => r.status === 429) && tebak.every((r) => r.status !== 200), "tebakan kata sandi tidak dibatasi");
+console.log(JSON.stringify({ lulus: true, selesai: id, draft: again, nomor: view.order.order_number }));

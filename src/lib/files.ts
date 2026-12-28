@@ -1,0 +1,46 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { DATA_DIR, query } from "./db.ts";
+import { HttpError } from "./http.ts";
+
+const DIR = path.join(DATA_DIR, "files");
+
+/** Tipe dan ukuran dibaca dari isi berkas, bukan dari nama atau header kiriman. SVG sengaja ditolak (bisa memuat skrip). */
+export function sniff(b: Buffer): { mime: string; width: number; height: number } | null {
+  if (b.length > 24 && b.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return { mime: "image/png", width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
+  if (b.length > 30 && b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP") {
+    const kind = b.toString("latin1", 12, 16);
+    if (kind === "VP8X") return { mime: "image/webp", width: b.readUIntLE(24, 3) + 1, height: b.readUIntLE(27, 3) + 1 };
+    if (kind === "VP8L") { const v = b.readUInt32LE(21); return { mime: "image/webp", width: (v & 0x3fff) + 1, height: ((v >>> 14) & 0x3fff) + 1 }; }
+    if (kind === "VP8 ") return { mime: "image/webp", width: b.readUInt16LE(26) & 0x3fff, height: b.readUInt16LE(28) & 0x3fff };
+  }
+  if (b.length > 4 && b[0] === 0xff && b[1] === 0xd8) {
+    for (let i = 2; i + 9 < b.length && b[i] === 0xff; i += 2 + b.readUInt16BE(i + 2)) {
+      const m = b[i + 1]!;
+      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { mime: "image/jpeg", width: b.readUInt16BE(i + 7), height: b.readUInt16BE(i + 5) };
+    }
+  }
+  return null;
+}
+
+export async function saveImage(input: unknown, maxMb: number) {
+  if (!(input instanceof File)) throw new HttpError(400, "Berkas gambar belum dipilih.");
+  if (input.size > maxMb * 1048576) throw new HttpError(413, `Ukuran berkas maksimal ${maxMb} MB.`);
+  const data = Buffer.from(await input.arrayBuffer());
+  const info = sniff(data);
+  if (!info || !info.width || !info.height) throw new HttpError(415, "Gunakan gambar PNG, JPG, atau WebP.");
+  const id = randomUUID();
+  // shortcut: berkas di disk lokal, pindah ke S3/R2 saat server lebih dari satu.
+  await mkdir(DIR, { recursive: true });
+  await writeFile(path.join(DIR, id), data);
+  await query("INSERT INTO files (id,mime,width,height) VALUES ($1,$2,$3,$4)", [id, info.mime, info.width, info.height]);
+  return { id, ...info };
+}
+
+export async function getFile(id: string) {
+  const [f] = await query<{ mime: string }>("SELECT mime FROM files WHERE id=$1", [id]);
+  if (!f) throw new HttpError(404, "Berkas tidak ditemukan.");
+  return { mime: f.mime, data: await readFile(path.join(DIR, id)) };
+}

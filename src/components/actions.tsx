@@ -1,0 +1,172 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { api, message } from "@/lib/api";
+import type { Design } from "@/lib/types";
+import { Color } from "./Studio";
+import { Notice } from "./ui";
+
+function useAction() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const run = async (fn: () => Promise<unknown>) => {
+    setBusy(true); setError("");
+    try { await fn(); } catch (e) { setError(message(e)); setBusy(false); return; }
+    setBusy(false);
+  };
+  return { busy, error, run };
+}
+
+/** Tombol satu aksi yang berpindah halaman sesuai respons server. */
+export function GoButton({ path, children, line }: { path: string; children: React.ReactNode; line?: boolean }) {
+  const { busy, error, run } = useAction();
+  return (
+    <div className="space-y-2">
+      <button className={line ? "btn-line" : "btn"} disabled={busy} onClick={() => run(async () => {
+        const r = await api<{ url?: string; id?: string; orderId?: string }>(path);
+        location.assign(r.url ?? (r.id ? `/studio/canvas/${r.id}` : `/orders/${r.orderId}`));
+      })}>{busy ? "Memproses…" : children}</button>
+      {error && <Notice>{error}</Notice>}
+    </div>
+  );
+}
+export const PrintButton = ({ children }: { children: React.ReactNode }) => <button className="btn print:hidden" onClick={() => print()}>{children}</button>;
+export function CopyLink() {
+  const [done, setDone] = useState(false);
+  return <button className="btn-line" onClick={() => navigator.clipboard.writeText(location.href).then(() => setDone(true), () => prompt("Salin tautan ini:", location.href))}>{done ? "Tautan tersalin" : "Salin tautan lacak"}</button>;
+}
+
+const Password = ({ name, label, fresh }: { name: string; label: string; fresh?: boolean }) => (
+  <label className="block"><span className="label">{label}</span><input name={name} type="password" className="field" required minLength={8} maxLength={200} autoComplete={fresh ? "new-password" : "current-password"} /></label>
+);
+/** Satu form untuk masuk, mengganti, dan mengatur ulang kata sandi; `next` dibuka setelah berhasil. */
+export function AuthForm({ mode, token, next = "/orders" }: { mode: "login" | "change" | "reset"; token?: string; next?: string }) {
+  const { busy, error, run } = useAction();
+  const [done, setDone] = useState(false);
+  return (
+    <form className="space-y-4" onSubmit={(e) => {
+      e.preventDefault();
+      const form = e.currentTarget, data = { ...Object.fromEntries(new FormData(form)), token };
+      setDone(false);
+      run(async () => {
+        await (mode === "login" ? api("auth/login", "POST", data) : api("auth/password", "PUT", data));
+        if (mode === "change") { form.reset(); setDone(true); } else location.assign(next);
+      });
+    }}>
+      {mode === "login" && <label className="block"><span className="label">Email</span><input name="email" type="email" className="field" required maxLength={254} autoComplete="username" /></label>}
+      {mode === "login" && <Password name="password" label="Kata sandi" />}
+      {mode === "change" && <Password name="current" label="Kata sandi sekarang" />}
+      {mode !== "login" && <Password name="password" label="Kata sandi baru (minimal 8 karakter)" fresh />}
+      {error && <Notice>{error}</Notice>}
+      {done && <Notice tone="ok">Kata sandi diganti. Perangkat lain sudah dikeluarkan.</Notice>}
+      <button className={mode === "change" ? "btn-line" : "btn w-full"} disabled={busy}>{busy ? "Memeriksa…" : mode === "login" ? "Masuk" : mode === "change" ? "Ganti kata sandi" : "Simpan dan masuk"}</button>
+    </form>
+  );
+}
+export function Logout({ ops }: { ops?: boolean }) {
+  const { busy, error, run } = useAction();
+  return <div className="space-y-2"><button className="btn-line" disabled={busy} onClick={() => run(async () => { await api(ops ? "ops/logout" : "auth/logout"); location.assign(ops ? "/ops/login" : "/login"); })}>Keluar</button>{error && <Notice>{error}</Notice>}</div>;
+}
+/** Membuat tautan atur ulang lalu menyiapkan pesan ke nomor terdaftar; tim yang menekan kirim. */
+export function ResetLink({ id, phone, name }: { id: string; phone: string; name: string }) {
+  const { busy, error, run } = useAction();
+  const [url, setUrl] = useState("");
+  if (url) return <a className="font-semibold text-ok underline underline-offset-4" target="_blank" rel="noreferrer" href={`https://wa.me/${phone.slice(1)}?text=${encodeURIComponent(`Halo ${name}, atur ulang kata sandi dijiwa.merch Anda di sini (berlaku 24 jam): ${url}`)}`}>Kirim lewat WhatsApp</a>;
+  return <><button className="font-semibold text-amber underline underline-offset-4" disabled={busy} onClick={() => run(async () => setUrl((await api<{ url: string }>(`ops/customers/${id}/reset`)).url))}>{busy ? "Membuat…" : "Buat tautan"}</button>{error && <Notice>{error}</Notice>}</>;
+}
+
+export function LoginForm() {
+  const { busy, error, run } = useAction();
+  return (
+    <form className="card w-full max-w-sm space-y-4 p-7" onSubmit={(e) => { e.preventDefault(); const password = new FormData(e.currentTarget).get("password"); run(async () => { await api("ops/login", "POST", { password } as object); location.assign("/ops"); }); }}>
+      <h1 className="font-serif text-3xl font-semibold">Control Tower</h1>
+      <label className="block"><span className="label">Kata sandi tim</span><input name="password" type="password" className="field" required autoComplete="current-password" /></label>
+      {error && <Notice>{error}</Notice>}
+      <button className="btn w-full" disabled={busy}>{busy ? "Memeriksa…" : "Masuk"}</button>
+    </form>
+  );
+}
+
+const STEP = {
+  DP_PAID: { to: "PREFLIGHT", label: "Mulai preflight" }, PREFLIGHT: { to: "PRODUCTION", label: "Loloskan ke produksi" }, PRODUCTION: { to: "QC_APPROVED", label: "Loloskan QC" },
+  FINAL_PAID: { to: "DISPATCHED", label: "Kirim pesanan" }, DISPATCHED: { to: "DONE", label: "Tandai diterima" },
+} as Record<string, { to: string; label: string } | undefined>;
+
+export function Advance({ id, status, needsReason }: { id: string; status: string; needsReason: boolean }) {
+  const { busy, error, run } = useAction();
+  const router = useRouter();
+  const step = STEP[status];
+  if (!step) return <p className="text-sm text-ink-muted">Menunggu pelunasan pelanggan.</p>;
+  return (
+    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); f.set("to", step.to); run(async () => { await api(`ops/jobs/${id}/status`, "PATCH", f); router.refresh(); }); }}>
+      {status === "PRODUCTION" && <label className="block"><span className="label">Foto QC (wajib)</span><input type="file" name="photo" required accept="image/png,image/jpeg,image/webp" className="field" /></label>}
+      {status === "FINAL_PAID" && <label className="block"><span className="label">Nomor resi</span><input name="tracking" required minLength={4} maxLength={80} className="field font-mono" /></label>}
+      {status === "PREFLIGHT" && <label className="block"><span className="label">{needsReason ? "Alasan override (wajib, skor di bawah 80)" : "Catatan produksi"}</span><input name="note" required={needsReason} minLength={needsReason ? 5 : undefined} maxLength={300} className="field" /></label>}
+      {error && <Notice>{error}</Notice>}
+      <button className="btn" disabled={busy}>{busy ? "Menyimpan…" : step.label}</button>
+    </form>
+  );
+}
+
+export function SettingRow({ kind, id, name, unit, value, min, max }: { kind: "machine" | "packaging"; id: string; name: string; unit: string; value: number; min: number; max: number }) {
+  const { busy, error, run } = useAction();
+  const [saved, setSaved] = useState(false);
+  return (
+    <li className="py-3">
+      <form className="flex flex-wrap items-center justify-between gap-3" onChange={() => setSaved(false)} onSubmit={(e) => { e.preventDefault(); const v = +new FormData(e.currentTarget).get("value")!; run(async () => { await api("ops/settings", "PATCH", { kind, id, value: v }); setSaved(true); }); }}>
+        <span className="text-sm font-semibold">{name}<span className="block text-xs font-normal text-ink-soft">{unit}</span></span>
+        <span className="flex gap-2"><input name="value" type="number" aria-label={`${name}, ${unit}`} required step={1} min={min} max={max} defaultValue={value} className="field !w-32 font-mono" /><button className="btn-line" disabled={busy}>{busy ? "…" : saved ? "Tersimpan" : "Simpan"}</button></span>
+      </form>
+      {error && <Notice>{error}</Notice>}
+    </li>
+  );
+}
+
+export function SkuRow({ sku }: { sku: { id: string; name: string; base_hpp: number; margin_pct: number; reject_buffer_pct: number; moq: number; is_active: boolean } }) {
+  const { busy, error, run } = useAction();
+  const [saved, setSaved] = useState(false);
+  const f = `sku-${sku.id}`;
+  const num = (name: "base_hpp" | "margin_pct" | "reject_buffer_pct" | "moq", label: string, min: number, max: number) =>
+    <td className="px-2 py-3"><input form={f} name={name} type="number" aria-label={`${label} ${sku.name}`} required step={1} min={min} max={max} defaultValue={sku[name]} className="field min-w-24 font-mono" /></td>;
+  return (
+    <tr onChange={() => setSaved(false)}>
+      <th scope="row" className="px-5 py-3 text-left text-sm font-semibold">{sku.name}{error && <span role="alert" className="block text-xs font-normal text-bad">{error}</span>}</th>
+      {num("base_hpp", "HPP", 0, 100_000_000)}{num("margin_pct", "Margin", 30, 89)}{num("reject_buffer_pct", "Buffer reject", 0, 20)}{num("moq", "MOQ", 1, 10_000)}
+      <td className="px-3"><input form={f} name="is_active" type="checkbox" aria-label={`${sku.name} aktif`} defaultChecked={sku.is_active} className="size-5 accent-ink" /></td>
+      <td className="px-5"><form id={f} onSubmit={(e) => { e.preventDefault(); const d = new FormData(e.currentTarget); run(async () => { await api(`ops/skus/${sku.id}`, "PATCH", { base_hpp: +d.get("base_hpp")!, margin_pct: +d.get("margin_pct")!, reject_buffer_pct: +d.get("reject_buffer_pct")!, moq: +d.get("moq")!, is_active: d.has("is_active") }); setSaved(true); }); }}><button className="btn-line" disabled={busy}>{busy ? "…" : saved ? "Tersimpan" : "Simpan"}</button></form></td>
+    </tr>
+  );
+}
+
+export function KitForm() {
+  const { busy, error, run } = useAction();
+  const router = useRouter();
+  const [ink, setInk] = useState("#1A1A1D");
+  const [accent, setAccent] = useState("#D4AF37");
+  const [font, setFont] = useState<Design["font"]>("serif");
+  return (
+    <form className="card space-y-4 p-6" onSubmit={(e) => {
+      e.preventDefault();
+      const form = e.currentTarget, d = new FormData(form), logo = d.get("logo") as File;
+      run(async () => {
+        let logoId = null;
+        if (logo.size) { const up = new FormData(); up.set("file", logo); logoId = (await api<{ id: string }>("files", "POST", up)).id; }
+        await api("brand-kits", "POST", { name: d.get("name"), ink, accent, font, logoId });
+        form.reset(); router.refresh();
+      });
+    }}>
+      <h2 className="font-serif text-2xl font-semibold">Brand kit baru</h2>
+      <label className="block"><span className="label">Nama</span><input name="name" className="field" required maxLength={60} /></label>
+      <label className="block"><span className="label">Logo (PNG, JPG, atau WebP)</span><input name="logo" type="file" accept="image/png,image/jpeg,image/webp" className="field" /></label>
+      <div className="flex gap-6"><Color label="Teks" value={ink} onChange={setInk} /><Color label="Motif" value={accent} onChange={setAccent} /></div>
+      <label className="block"><span className="label">Huruf</span><select className="field" value={font} onChange={(e) => setFont(e.target.value as Design["font"])}><option value="serif">Klasik (Cormorant Garamond)</option><option value="sans">Modern (Plus Jakarta Sans)</option><option value="mono">Teknis (JetBrains Mono)</option><option value="script">Tulisan tangan (Great Vibes)</option><option value="roman">Romawi (Cinzel)</option></select></label>
+      {error && <Notice>{error}</Notice>}
+      <button className="btn" disabled={busy}>{busy ? "Menyimpan…" : "Simpan brand kit"}</button>
+    </form>
+  );
+}
+export function DeleteKit({ id, name }: { id: string; name: string }) {
+  const { busy, error, run } = useAction();
+  const router = useRouter();
+  return <><button className="text-sm font-semibold text-bad underline underline-offset-4" disabled={busy} onClick={() => confirm(`Hapus brand kit "${name}"?`) && run(async () => { await api("brand-kits", "DELETE", { id }); router.refresh(); })}>Hapus</button>{error && <Notice>{error}</Notice>}</>;
+}

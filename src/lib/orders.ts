@@ -1,0 +1,229 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { query, tx, type Tx } from "./db.ts";
+import { HttpError, date, design as parseDesign, int, oneOf, text, uuid } from "./http.ts";
+import { PASS_SCORE, adapt, preflight } from "./preflight.ts";
+import { addDays, earliestDate, quote, today, unitsToProduce, type Capacity, type Line } from "./pricing.ts";
+import { TECHNIQUES, isEditable, type Design, type Order, type Packaging, type PublicSku, type Sku, type Status, type Technique } from "./types.ts";
+
+export const publicSku = ({ base_hpp: _b, margin_pct: _m, reject_buffer_pct: _r, techniques, sizes, ...s }: Sku): PublicSku =>
+  ({ ...s, techniques: techniques.map((t) => t.code), sizes: sizes.map((x) => x.label) });
+
+export async function catalog(t: Tx = { query }) {
+  const skus = await t.query<Sku>("SELECT * FROM skus ORDER BY name");
+  const packagings = await t.query<Packaging>("SELECT * FROM packagings ORDER BY hpp");
+  const load = await t.query<{ technique: Technique; daily_capacity: number; backlog: number }>(
+    `SELECT m.technique, m.daily_capacity, COALESCE(SUM(o.qty),0)::int AS backlog FROM machines m
+     LEFT JOIN order_items i ON i.technique=m.technique
+     LEFT JOIN orders o ON o.id=i.order_id AND o.status IN ('DP_PAID','PREFLIGHT','PRODUCTION')
+     GROUP BY m.technique, m.daily_capacity`);
+  const capacity: Capacity = Object.fromEntries(load.map((r) => [r.technique, { daily: r.daily_capacity, backlog: r.backlog }]));
+  return { skus, packagings, capacity };
+}
+type Catalog = Awaited<ReturnType<typeof catalog>>;
+
+const ORDER = `SELECT o.id, o.order_number, o.user_id, o.segment, o.target_date, o.total_budget, o.total_price, o.qty, o.packaging, o.status, o.rev, o.tracking_number, o.created_at,
+  (SELECT json_agg(json_build_object('id',i.id,'sku_id',i.sku_id,'technique',i.technique,'size',i.size,'design',i.design) ORDER BY i.position) FROM order_items i WHERE i.order_id=o.id) AS items
+  FROM orders o`;
+
+const hydrate = (row: any, skus: Sku[]): Order => ({
+  ...row,
+  created_at: new Date(row.created_at).toISOString(),
+  items: row.items.map(({ sku_id, ...i }: any) => ({ ...i, sku: publicSku(skus.find((s) => s.id === sku_id)!) })),
+});
+
+/** UUID pesanan berfungsi sebagai tautan lacak: siapa pun yang memegangnya bisa melihat, hanya pemilik sesi yang bisa mengubah. */
+export async function getOrder(id: string, t: Tx = { query }, cat?: Catalog) {
+  const [row] = await t.query(`${ORDER} WHERE o.id=$1`, [uuid(id)]);
+  if (!row) throw new HttpError(404, "Pesanan tidak ditemukan.");
+  return hydrate(row, (cat ?? (await catalog(t))).skus);
+}
+export async function listOrders(where: { userId: string } | { statuses: Status[] }) {
+  const { skus } = await catalog();
+  const rows = "userId" in where
+    ? await query(`${ORDER} WHERE o.user_id=$1 ORDER BY o.created_at DESC`, [where.userId])
+    : await query(`${ORDER} WHERE o.status = ANY($1) ORDER BY o.target_date, o.created_at`, [where.statuses]);
+  return rows.map((r) => hydrate(r, skus));
+}
+async function lockOwned(t: Tx, id: string, userId: string) {
+  const [o] = await t.query<{ status: Status; rev: number }>("SELECT status, rev FROM orders WHERE id=$1 AND user_id=$2 FOR UPDATE", [uuid(id), userId]);
+  if (!o) throw new HttpError(404, "Pesanan tidak ditemukan.");
+  return o;
+}
+
+const itemLines = (o: Order, cat: Catalog): Line[] => o.items.map((i) => ({ sku: cat.skus.find((s) => s.id === i.sku.id)!, technique: i.technique, size: i.size }));
+
+function assess(o: Order, cat: Catalog) {
+  const lines = itemLines(o, cat);
+  const q = quote(lines, cat.packagings.find((p) => p.code === o.packaging)!, o.qty);
+  const total = isEditable(o.status) ? q.total : o.total_price;
+  return {
+    total, perUnit: total / o.qty, earliest: earliestDate(lines, o.qty, cat.capacity),
+    checks: o.items.map((i) => ({ itemId: i.id, ...preflight(i.design, i.sku.print_area_spec, i.technique, i.sku.surface) })),
+  };
+}
+/** Bentuk pesanan untuk Studio: harga, tanggal, dan skor selalu dihitung server. */
+export async function orderView(id: string) {
+  const cat = await catalog();
+  const order = await getOrder(id, undefined, cat);
+  return { order, ...assess(order, cat) };
+}
+export type OrderView = Awaited<ReturnType<typeof orderView>>;
+
+function checkLines(lines: Line[], qty: number) {
+  for (const { sku } of lines) {
+    if (!sku.is_active) throw new HttpError(409, `${sku.name} sedang tidak tersedia.`);
+    if (qty < sku.moq) throw new HttpError(409, `${sku.name} minimal ${sku.moq} pcs.`);
+  }
+}
+
+type NewOrder = { segment: string; budget: number; qty: number; targetDate: string; packaging: string; items: { sku: Sku; technique: Technique; size: string; design: Design }[] };
+
+export async function createOrder(userId: string, n: NewOrder) {
+  return tx(async (t) => {
+    const cat = await catalog(t);
+    const pack = cat.packagings.find((p) => p.code === n.packaging);
+    if (!pack) throw new HttpError(400, "Kemasan tidak valid.");
+    checkLines(n.items, n.qty);
+    const { total } = quote(n.items, pack, n.qty);
+    const [seq] = await t.query<{ n: string }>("SELECT nextval('order_seq') AS n");
+    const id = randomUUID();
+    const number = `DJW-${today().slice(0, 4)}-${String(seq!.n).padStart(4, "0")}`;
+    await t.query(
+      "INSERT INTO orders (id,order_number,user_id,segment,target_date,total_budget,total_price,qty,packaging) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+      [id, number, userId, n.segment, n.targetDate, n.budget, total, n.qty, n.packaging]);
+    for (const [i, it] of n.items.entries())
+      await t.query("INSERT INTO order_items VALUES ($1,$2,$3,$4,$5,$6,$7)", [randomUUID(), id, i, it.sku.id, it.technique, it.size, JSON.stringify(it.design)]);
+    await t.query("INSERT INTO order_events (order_id,status) VALUES ($1,'DRAFT')", [id]);
+    return id;
+  });
+}
+
+async function resolveDesign(raw: unknown): Promise<Design> {
+  const { logoId, ...d } = parseDesign(raw);
+  if (!logoId) return { ...d, logo: null };
+  const [f] = await query<NonNullable<Design["logo"]>>("SELECT id,width,height, EXISTS (SELECT 1 FROM ai_images WHERE file_id=files.id) AS ai FROM files WHERE id=$1", [logoId]);
+  if (!f) throw new HttpError(400, "Logo tidak ditemukan. Unggah ulang.");
+  return { ...d, logo: f };
+}
+
+export async function patchOrder(id: string, userId: string, b: Record<string, any>) {
+  const designs = new Map<string, Design>();
+  for (const i of Array.isArray(b.items) ? b.items : []) if (i?.design) designs.set(uuid(i.id), await resolveDesign(i.design));
+  await tx(async (t) => {
+    const row = await lockOwned(t, id, userId);
+    if (!isEditable(row.status)) throw new HttpError(409, "Desain sudah terkunci dan tidak bisa diubah.");
+    const cat = await catalog(t);
+    const o = await getOrder(id, t, cat);
+    if (b.qty !== undefined) o.qty = int(b.qty, 1, 20_000, "Kuantitas");
+    if (b.budget !== undefined) o.total_budget = int(b.budget, 500_000, 2_000_000_000, "Budget");
+    if (b.targetDate !== undefined) o.target_date = date(b.targetDate);
+    if (b.packaging !== undefined) o.packaging = oneOf(b.packaging, cat.packagings.map((p) => p.code), "Kemasan");
+    for (const p of Array.isArray(b.items) ? b.items : []) {
+      const it = o.items.find((i) => i.id === p?.id);
+      if (!it) throw new HttpError(400, "Item tidak ditemukan.");
+      if (p.sku !== undefined && p.sku !== it.sku.code) {
+        const sku = cat.skus.find((s) => s.code === p.sku);
+        if (!sku) throw new HttpError(400, "Produk tidak ditemukan.");
+        Object.assign(it, { sku: publicSku(sku), technique: sku.techniques[0]!.code, size: sku.sizes[0]!.label });
+        it.design = adapt(it.design, sku.print_area_spec, it.technique, sku.surface);
+      }
+      if (p.technique !== undefined) it.technique = oneOf(p.technique, it.sku.techniques, "Teknik");
+      if (p.size !== undefined) it.size = oneOf(p.size, it.sku.sizes, "Ukuran");
+      if (p.design) it.design = designs.get(p.id)!;
+      await t.query("UPDATE order_items SET sku_id=$2, technique=$3, size=$4, design=$5 WHERE id=$1", [it.id, it.sku.id, it.technique, it.size, JSON.stringify(it.design)]);
+    }
+    const lines = itemLines(o, cat);
+    checkLines(lines, o.qty);
+    const { total } = quote(lines, cat.packagings.find((p) => p.code === o.packaging)!, o.qty);
+    await t.query("UPDATE orders SET qty=$2,total_budget=$3,target_date=$4,packaging=$5,total_price=$6,status='DESIGNING',rev=rev+1 WHERE id=$1",
+      [id, o.qty, o.total_budget, o.target_date, o.packaging, total]);
+    if (row.status === "DRAFT") await t.query("INSERT INTO order_events (order_id,status) VALUES ($1,'DESIGNING')", [id]);
+  });
+  return orderView(id);
+}
+
+export type ProofInput = { rev: number; contact: { name: string; phone: string; address: string }; files: { itemId: string; mockup: string; print: string }[] };
+
+export async function lockProof(id: string, userId: string, p: ProofInput) {
+  await tx(async (t) => {
+    const row = await lockOwned(t, id, userId);
+    if (!isEditable(row.status)) throw new HttpError(409, "Final Proof sudah dikunci.");
+    if (row.rev !== p.rev) throw new HttpError(409, "Desain berubah sejak halaman ini dibuka. Muat ulang lalu periksa lagi.");
+    const cat = await catalog(t);
+    const o = await getOrder(id, t, cat);
+    const { total, earliest, checks } = assess(o, cat);
+    checkLines(itemLines(o, cat), o.qty);
+    if (total > o.total_budget) throw new HttpError(409, "Total melebihi budget. Sesuaikan di Studio dulu.");
+    if (earliest > o.target_date) throw new HttpError(409, `Antrean mesin sudah penuh untuk tanggal itu. Tanggal paling cepat ${earliest}.`, { earliest });
+    if (o.items.some((i) => !i.design.main.trim() && !i.design.logo)) throw new HttpError(409, "Masih ada produk tanpa teks atau logo.");
+    for (const it of o.items) {
+      const f = p.files.find((x) => x.itemId === it.id);
+      const c = checks.find((x) => x.itemId === it.id)!;
+      if (!f) throw new HttpError(400, "Berkas proof belum lengkap.");
+      await t.query(
+        `INSERT INTO design_proofs (id,order_id,item_id,prompt_context,mockup_url,print_file_url,qa_score,qa_flags,spelling_approved,is_locked)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,TRUE,TRUE)`,
+        [randomUUID(), id, it.id, JSON.stringify({ sku: it.sku.code, technique: it.technique, size: it.size, design: it.design }), `/api/v1/files/${f.mockup}`, `/api/v1/files/${f.print}`, c.score, JSON.stringify(c.flags)]);
+    }
+    await t.query("UPDATE orders SET status='PROOF_LOCKED', total_price=$2, contact_name=$3, contact_phone=$4, shipping_address=$5, contact_email=(SELECT email FROM users WHERE id=$6), contact_company=(SELECT company FROM users WHERE id=$6) WHERE id=$1", [id, total, p.contact.name, p.contact.phone, p.contact.address, userId]);
+    await t.query("INSERT INTO order_events (order_id,status) VALUES ($1,'PROOF_LOCKED')", [id]);
+  });
+}
+
+export async function reorder(id: string, userId: string) {
+  const cat = await catalog();
+  const src = await getOrder(id, undefined, cat);
+  if (src.user_id !== userId) throw new HttpError(404, "Pesanan tidak ditemukan.");
+  const lines = itemLines(src, cat);
+  const { total } = quote(lines, cat.packagings.find((p) => p.code === src.packaging)!, src.qty);
+  return createOrder(userId, {
+    segment: src.segment, qty: src.qty, packaging: src.packaging, budget: Math.max(src.total_budget, total),
+    targetDate: addDays(earliestDate(lines, src.qty, cat.capacity), 7),
+    items: src.items.map((i, n) => ({ ...lines[n]!, design: i.design })),
+  });
+}
+
+/** Satu-satunya jalur perpindahan status setelah proof dikunci. `false` berarti status sudah berubah lebih dulu. */
+export async function move(t: Tx, id: string, from: Status, to: Status, note: string | null = null, fileId: string | null = null) {
+  const rows = await t.query("UPDATE orders SET status=$3 WHERE id=$1 AND status=$2 RETURNING id", [id, from, to]);
+  if (!rows.length) return false;
+  await t.query("INSERT INTO order_events (order_id,status,note,file_id) VALUES ($1,$2,$3,$4)", [id, to, note, fileId]);
+  return true;
+}
+
+const OPS_NEXT: Partial<Record<Status, Status>> = { DP_PAID: "PREFLIGHT", PREFLIGHT: "PRODUCTION", PRODUCTION: "QC_APPROVED", FINAL_PAID: "DISPATCHED", DISPATCHED: "DONE" };
+
+export async function opsAdvance(id: string, b: { to: unknown; note?: unknown; tracking?: unknown; fileId?: string | null }) {
+  return tx(async (t) => {
+    const [o] = await t.query<{ status: Status }>("SELECT status FROM orders WHERE id=$1 FOR UPDATE", [uuid(id)]);
+    if (!o) throw new HttpError(404, "Pesanan tidak ditemukan.");
+    const to = OPS_NEXT[o.status];
+    if (!to || to !== b.to) throw new HttpError(409, "Status pesanan sudah berubah. Muat ulang halaman.");
+    const note = text(b.note ?? "", 300, "Catatan");
+    if (to === "PRODUCTION") {
+      const [low] = await t.query("SELECT 1 FROM design_proofs WHERE order_id=$1 AND is_locked AND qa_score < $2 LIMIT 1", [id, PASS_SCORE]);
+      if (low && note.length < 5) throw new HttpError(409, "Skor QA di bawah 80. Tulis alasan override sebelum lanjut.");
+    }
+    if (to === "QC_APPROVED" && !b.fileId) throw new HttpError(400, "Unggah minimal satu foto QC.");
+    if (to === "DISPATCHED") await t.query("UPDATE orders SET tracking_number=$2 WHERE id=$1", [id, text(b.tracking, 80, "Nomor resi", 4)]);
+    await move(t, id, o.status, to, note || null, b.fileId ?? null);
+    return to;
+  });
+}
+
+export type OpsOrder = Order & { contact_name: string; contact_phone: string; contact_email: string | null; contact_company: string | null; shipping_address: string; units: number[]; proofs: Proof[] };
+export type Proof = { item_id: string; mockup_url: string; print_file_url: string; qa_score: number; qa_flags: { level: string; message: string }[]; created_at: string };
+export const proofsOf = (orderId: string) => query<Proof>("SELECT item_id,mockup_url,print_file_url,qa_score,qa_flags,created_at FROM design_proofs WHERE order_id=$1 AND is_locked", [orderId]);
+
+export async function opsOrders(statuses: Status[]): Promise<OpsOrder[]> {
+  const orders = await listOrders({ statuses });
+  const { skus } = await catalog();
+  // shortcut: satu kueri per pesanan aktif, gabungkan jadi satu kueri kalau antrean rutin lewat ratusan.
+  return Promise.all(orders.map(async (o) => {
+    const [c] = await query("SELECT contact_name,contact_phone,contact_email,contact_company,shipping_address FROM orders WHERE id=$1", [o.id]);
+    return { ...o, ...(c as any), units: o.items.map((i) => unitsToProduce(skus.find((s) => s.id === i.sku.id)!, o.qty)), proofs: await proofsOf(o.id) };
+  }));
+}
+export type Event = { status: Status; note: string | null; file_id: string | null; created_at: Date };
+export const eventsOf = (id: string) => query<Event>("SELECT status,note,file_id,created_at FROM order_events WHERE order_id=$1 ORDER BY id", [id]);

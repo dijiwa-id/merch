@@ -1,0 +1,81 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { CopyLink, GoButton, PrintButton } from "@/components/actions";
+import { Badge, Notice, Shell, Wordmark } from "@/components/ui";
+import { query } from "@/lib/db";
+import { isUuid } from "@/lib/http";
+import { eventsOf, getOrder, proofsOf } from "@/lib/orders";
+import type { Payment } from "@/lib/payments";
+import { getUser } from "@/lib/session";
+import { STATUSES, STATUS_LABEL, TECHNIQUE_LABEL, isEditable, rupiah, tanggal } from "@/lib/types";
+
+export const metadata = { title: "Detail pesanan", robots: { index: false } };
+const PUBLIC_STEPS = STATUSES.slice(2);
+
+export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!isUuid(id)) notFound();
+  const o = await getOrder(id).catch(() => notFound());
+  const [user, events, proofs, payments] = await Promise.all([getUser(), eventsOf(id), proofsOf(id), query<Payment>("SELECT * FROM payments WHERE order_id=$1 AND status='PAID' ORDER BY paid_at", [id])]);
+  const owner = user?.id === o.user_id;
+  if (isEditable(o.status) && !owner) notFound();
+  const at = STATUSES.indexOf(o.status);
+  const dp = Math.ceil(o.total_price / 2);
+  const due = o.status === "PROOF_LOCKED" ? { label: "Bayar DP 50%", amount: dp, note: "Slot mesin baru terkunci setelah DP diterima." } : o.status === "QC_APPROVED" ? { label: "Bayar pelunasan", amount: o.total_price - dp, note: "Barang sudah lolos QC dan dikirim setelah pelunasan." } : null;
+  return (
+    <Shell title={o.order_number} meta={<span className="flex flex-wrap items-center gap-3"><Badge status={o.status} /><span>{o.qty} paket, tiba sebelum {tanggal(o.target_date)}</span></span>}>
+      <div className="mb-4 hidden print:block"><Wordmark /><h1 className="mt-3 font-serif text-3xl font-semibold">Final Proof {o.order_number}</h1></div>
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px] print:block">
+        <div className="space-y-5">
+          {isEditable(o.status) && <Notice tone="warn">Desain belum dikunci. <Link className="font-semibold underline" href={`/studio/canvas/${o.id}`}>Lanjutkan di Studio</Link></Notice>}
+          {o.items.map((i) => {
+            const p = proofs.find((x) => x.item_id === i.id), a = i.sku.print_area_spec;
+            return (
+              <article key={i.id} className="card break-inside-avoid p-5">
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <img src={p?.mockup_url ?? `/thumbs/${i.sku.code}.webp`} alt={`Mockup ${i.sku.name}`} className="aspect-square w-full rounded-2xl bg-sand-100 object-contain" />
+                  <div>
+                    <h2 className="font-serif text-2xl font-semibold">{i.sku.name}</h2>
+                    {p && <div className="my-4 rounded-2xl p-3" style={{ background: i.technique === "LASER_ENGRAVE" || i.technique === "EMBOSS" ? "#fff" : (i.sku.surface ?? i.design.productColor) }}><img src={p.print_file_url} alt="Artwork siap cetak" className="mx-auto max-h-64 max-w-full" /></div>}
+                    <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-1.5 text-sm"><dt className="text-ink-muted">Teks</dt><dd className="font-semibold">{[i.design.main, i.design.sub].filter(Boolean).join(", ")}</dd>{i.design.qr && <><dt className="text-ink-muted">QR</dt><dd className="break-all">{i.design.qr}</dd></>}<dt className="text-ink-muted">Teknik</dt><dd>{TECHNIQUE_LABEL[i.technique]}, {i.size}</dd><dt className="text-ink-muted">Area cetak</dt><dd>{a.width_mm} × {a.height_mm} mm + bleed {a.bleed_mm} mm, {a.min_dpi} DPI</dd></dl>
+                    {p && <a href={p.print_file_url} download={`${o.order_number}-${i.sku.code}.png`} className="mt-4 inline-block text-sm font-semibold text-amber underline underline-offset-4 print:hidden">Unduh artwork PNG</a>}
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+          {proofs.length > 0 && <p className="text-sm leading-relaxed text-ink-muted">Ejaan dan toleransi warna disetujui pelanggan pada {tanggal(new Date(proofs[0]!.created_at).toISOString())}. Warna fisik bisa sedikit berbeda dari layar karena bahan dan mesin.</p>}
+        </div>
+
+        <div className="space-y-5 print:hidden">
+          <div className="card space-y-4 p-5">
+            {due ? <><p className="text-sm text-ink-muted">{due.label}</p><p className="font-serif text-4xl font-semibold">{rupiah(due.amount)}</p><p className="text-sm text-ink-muted">{due.note}</p><GoButton path={`orders/${o.id}/pay`}>{due.label}</GoButton></> : <><p className="text-sm text-ink-muted">Total pesanan</p><p className="font-serif text-4xl font-semibold">{rupiah(o.total_price)}</p></>}
+            {payments.length > 0 && <ul className="space-y-2 border-t border-sand-200 pt-4 text-sm">{payments.map((p) => <li key={p.id} className="flex justify-between gap-3"><span>{p.kind === "DP" ? "DP" : "Pelunasan"} {rupiah(p.amount)}</span><Link href={`/invoice/${p.id}`} className="font-semibold text-amber underline underline-offset-4">Invoice</Link></li>)}</ul>}
+            {o.tracking_number && <p className="border-t border-sand-200 pt-4 text-sm">Nomor resi <strong className="font-mono">{o.tracking_number}</strong></p>}
+          </div>
+          {!isEditable(o.status) && (
+            <ol className="card p-5">
+              {PUBLIC_STEPS.map((s) => {
+                const ev = events.findLast((e) => e.status === s), done = STATUSES.indexOf(s) <= at;
+                return (
+                  <li key={s} aria-current={s === o.status ? "step" : undefined} className="relative pb-5 pl-7 last:pb-0 before:absolute before:left-[5px] before:top-3 before:h-full before:w-px before:bg-sand-300 last:before:hidden">
+                    <span className={`absolute left-0 top-1.5 size-3 rounded-full ${done ? "bg-ink" : "border-2 border-sand-300 bg-white"}`} />
+                    <p className={`text-sm ${done ? "font-semibold" : "text-ink-soft"}`}>{STATUS_LABEL[s]}</p>
+                    {ev && <p className="text-xs text-ink-soft">{tanggal(new Date(ev.created_at).toISOString())}</p>}
+                    {ev?.file_id && <a href={`/api/v1/files/${ev.file_id}`} target="_blank"><img src={`/api/v1/files/${ev.file_id}`} alt="Foto QC" className="mt-2 rounded-xl" /></a>}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {proofs.length > 0 && <PrintButton>Unduh proof PDF</PrintButton>}
+            <CopyLink />
+            {owner && !isEditable(o.status) && <GoButton line path={`orders/${o.id}/reorder`}>Pesan ulang</GoButton>}
+          </div>
+          {proofs.length > 0 && <p className="text-xs text-ink-soft">Di jendela cetak, pilih “Simpan sebagai PDF”. Siapa pun yang punya tautan ini bisa melihat status pesanan.</p>}
+        </div>
+      </div>
+    </Shell>
+  );
+}
