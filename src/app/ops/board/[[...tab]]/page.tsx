@@ -18,7 +18,7 @@ const SEEN = ["orders", "production", "qc", "finance", "operations"] as const;
 async function Tasks({ me, q }: { me: Staff; q: Query }) {
   const filter = new URLSearchParams(["who", "kind", "order", "q", "late"].flatMap((k) => (typeof q[k] === "string" && q[k] ? [[k, q[k]]] : []))), back = `/ops/board${filter.size ? `?${filter}` : ""}`, link = `/ops/board?${filter.size ? `${filter}&` : ""}`, open = q.task === "new" ? null : q.task ? await getTask(q.task) : undefined;
   const [tasks, staff, orders, comments] = await Promise.all([listTasks({ ...Object.fromEntries(filter), late: filter.has("late") }), query<{ id: string; name: string }>("SELECT id, name FROM staff WHERE active OR id=$1 ORDER BY name", [open?.assignee_id ?? null]),
-    query<{ id: string; name: string }>("SELECT id, order_number || COALESCE(', ' || COALESCE(contact_company, contact_name), '') AS name FROM orders WHERE status NOT IN ('DRAFT','DESIGNING','DONE') OR id::text=ANY($1) ORDER BY target_date LIMIT 300", [[open?.order_id ?? "", q.order ?? ""]]), open ? commentsOf(open.id) : []]);
+    query<{ id: string; name: string }>("SELECT id, order_number || COALESCE(', ' || COALESCE(contact_company, contact_name), '') AS name FROM orders WHERE status NOT IN ('DRAFT','DESIGNING','DONE','CANCELLED') OR id::text=ANY($1) ORDER BY target_date LIMIT 300", [[open?.order_id ?? "", q.order ?? ""]]), open ? commentsOf(open.id) : []]);
   const plain = can(me, "orders", "qc", "finance") ? orders : orders.map((o) => ({ ...o, name: o.name.split(",")[0]! }));
   return <>
     <form className="mb-5 flex flex-wrap items-center gap-2" key={back}>

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { ACCOUNTS, CATEGORIES, periodOf, profit, type Balances } from "./accounts.ts";
+import { LEGAL } from "./legal.ts";
 import { addDays, today } from "./pricing.ts";
 
 registerHooks({ resolve: (name, context, next) => (name === "server-only" ? { url: "data:text/javascript,", shortCircuit: true } : next(name, context)) });
@@ -15,7 +16,7 @@ process.on("exit", () => rmSync(process.env.DATA_DIR!, { recursive: true, force:
 
 const { query, tx } = await import("./db.ts");
 const { adjustStock, copySku, saveSku, skuValues } = await import("./inventory.ts");
-const { catalog, createOrder, move } = await import("./orders.ts");
+const { cancelOrder, catalog, createOrder, markRefunded, move, refundsDue } = await import("./orders.ts");
 const { closeCost, createBill, updateBill } = await import("./bills.ts");
 const { balanceSheet, balances, cashFlow, journal, orderCosts, syncLedger } = await import("./ledger.ts");
 
@@ -121,6 +122,40 @@ test("pembayaran dobel menjadi kewajiban sampai dikembalikan", async () => {
   const o = await order(await product(), 100);
   assert.deepEqual(await effect(() => pay(o.id, "DP", 5_000, "EXTRA")), { "1-1000": 5_000, "2-1200": -5_000 });
   assert.deepEqual(await effect(() => query("UPDATE payments SET status='REFUNDED', refunded_at=NOW() WHERE order_id=$1", [o.id])), { "1-1000": -5_000, "2-1200": 5_000 });
+});
+
+test("pesanan batal: uang muka terbagi menjadi biaya dan utang ke pelanggan, PPN dibalik, stok kembali", async () => {
+  const id = await product(), stock = async () => (await sku(id)).stock;
+  await adjustStock(id, { kind: "COUNT", qty: 1_000 });
+  const begin = async (status: string) => {
+    const o = await order(id, 200), dp = Math.ceil(o.price / 2);
+    await query("UPDATE orders SET terms=$2 WHERE id=$1", [o.id, JSON.stringify({ legal: LEGAL })]);
+    await pay(o.id, "DP", dp); await query("UPDATE payments SET ppn=1000 WHERE order_id=$1", [o.id]);
+    await step(o.id, "PROOF_LOCKED", "DP_PAID"); await syncLedger();
+    await query("UPDATE orders SET status=$2 WHERE id=$1", [o.id, status]);
+    return { ...o, dp };
+  };
+  const cancel = (o: string, status: string, fee: number) => cancelOrder(o, { status, fee, note: "Uji batal" });
+
+  const a = await begin("PREFLIGHT"), used = 1_000 - (await stock())!;
+  assert.deepEqual(await effect(() => cancel(a.id, "PREFLIGHT", 50_000)), { "2-1000": a.dp - 1_000, "2-1300": 1_000, "4-1200": -50_000, "2-1200": 50_000 - a.dp, "1-1200": used * 10_000, "1-1300": -used * 10_000 });
+  assert.equal(await stock(), 1_000);
+  assert.equal((await refundsDue()).find((r) => r.id === a.id)?.amount, a.dp - 50_000);
+  assert.deepEqual(await effect(() => markRefunded(a.id)), { "1-1000": 50_000 - a.dp, "2-1200": a.dp - 50_000 });
+  await assert.rejects(markRefunded(a.id), /Tidak ada pengembalian/);
+
+  // Sudah naik mesin: barangnya tidak kembali dan menjadi rugi saat biaya ditutup.
+  const b = await begin("PRODUCTION"), lost = 1_000 - (await stock())!;
+  await cancel(b.id, "PRODUCTION", 0);
+  assert.equal(await stock(), 1_000 - lost);
+  const [cost] = (await orderCosts("OPEN")).filter((x) => x.id === b.id);
+  assert.deepEqual([cost!.total_price, cost!.total_cost], [0, 0]);
+  assert.deepEqual(await effect(() => closeCost(b.id)), { "5-1200": lost * 10_000, "1-1300": -lost * 10_000 });
+
+  // Belum bayar: tidak ada jurnal, dan DP yang masuk belakangan dikembalikan penuh sebagai kelebihan bayar.
+  const c = await order(id, 200);
+  assert.deepEqual(await effect(() => cancel(c.id, "PROOF_LOCKED", 0)), {});
+  assert.ok(!(await orderCosts("OPEN")).some((x) => x.id === c.id));
 });
 
 test("isian yang merusak pembukuan ditolak", async () => {

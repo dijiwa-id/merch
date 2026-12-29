@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, copy, message } from "@/lib/api";
 import { RECEIPT } from "@/lib/content";
-import { FONTS, FONT_LABEL, type Design } from "@/lib/types";
+import { FONTS, FONT_LABEL, rupiah, type Design } from "@/lib/types";
 import { Color } from "./Studio";
 import { Consent } from "./Consent";
 import { Notice } from "./ui";
@@ -102,7 +102,7 @@ export function Advance({ id, status, needsReason }: { id: string; status: strin
   const { busy, error, run } = useAction();
   const router = useRouter();
   const step = STEP[status];
-  if (!step) return <p className="text-sm text-ink-muted">{{ PROOF_LOCKED: "Menunggu DP pelanggan.", QC_APPROVED: "Menunggu pelunasan pelanggan.", DONE: "Pesanan selesai." }[status] ?? "Pelanggan masih merancang."}</p>;
+  if (!step) return <p className="text-sm text-ink-muted">{{ PROOF_LOCKED: "Menunggu DP pelanggan.", QC_APPROVED: "Menunggu pelunasan pelanggan.", DONE: "Pesanan selesai.", CANCELLED: "Pesanan dibatalkan. Jangan dikerjakan." }[status] ?? "Pelanggan masih merancang."}</p>;
   return (
     <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); f.set("to", step.to); run(async () => { await api(`ops/jobs/${id}/status`, "PATCH", f); router.refresh(); }); }}>
       {status === "PRODUCTION" && <label className="block"><span className="label">Foto QC (wajib)</span><input type="file" name="photo" required accept="image/png,image/jpeg,image/webp" className="field" /></label>}
@@ -110,6 +110,25 @@ export function Advance({ id, status, needsReason }: { id: string; status: strin
       {status === "PREFLIGHT" && <label className="block"><span className="label">{needsReason ? "Alasan override (wajib, skor di bawah 80)" : "Catatan produksi"}</span><input name="note" required={needsReason} minLength={needsReason ? 5 : undefined} maxLength={300} className="field" /></label>}
       {error && <Notice>{error}</Notice>}
       <button className="btn" disabled={busy}>{busy ? "Menyimpan…" : step.label}</button>
+    </form>
+  );
+}
+
+/** `max` = biaya paling banyak menurut ketentuan yang disetujui pelanggan. */
+export function CancelForm({ id, name, status, paid, max }: { id: string; name: string; status: string; paid: number; max: number }) {
+  const { busy, error, run } = useAction();
+  const router = useRouter();
+  const [fee, setFee] = useState(String(max));
+  return (
+    <form className="mt-4 space-y-3" onSubmit={(e) => {
+      e.preventDefault();
+      const note = new FormData(e.currentTarget).get("note");
+      if (confirm(`Batalkan ${name}? ${paid ? `${rupiah(paid - +fee)} harus dikembalikan ke pelanggan. ` : ""}Ini tidak bisa diurungkan.`)) run(async () => { await api(`ops/orders/${id}/cancel`, "POST", { status, fee: +fee, note }); router.refresh(); });
+    }}>
+      {paid > 0 && <label className="block"><span className="label">Biaya pembatalan (Rp)</span><input type="number" required min={0} max={max} step={1} value={fee} onChange={(e) => setFee(e.target.value)} className="field font-mono" /><span className="mt-1 block text-xs text-ink-soft">Paling banyak {rupiah(max)} di tahap ini. Isi 0 bila penyebabnya dari pihak kita. Dikembalikan ke pelanggan: {rupiah(paid - +fee)}.</span></label>}
+      <label className="block"><span className="label">Alasan</span><input name="note" required minLength={5} maxLength={300} className="field" /></label>
+      {error && <Notice>{error}</Notice>}
+      <button className="btn-line" disabled={busy}>{busy ? "Membatalkan…" : "Batalkan pesanan"}</button>
     </form>
   );
 }

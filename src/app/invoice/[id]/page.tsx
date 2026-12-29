@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: Props) {
 export default async function Invoice({ params }: Props) {
   const p = (await load((await params).id)) ?? notFound();
   const [o, buyer, user, { packagings }, { documents: company }] = await Promise.all([getOrder(p.order_id), approvalOf(p.order_id), getUser(), catalog(), getContent()]);
-  const dp = p.kind === "DP", before = dp ? 0 : o.total_price - p.amount, left = o.total_price - before - p.amount, net = o.total_price - o.ppn, tax = o.ppn > 0 ? o.tax : null, at = new Date(p.paid_at!).toISOString();
+  const dp = p.kind === "DP", before = dp ? 0 : o.total_price - p.amount, left = o.status === "CANCELLED" ? 0 : o.total_price - before - p.amount, net = o.total_price - o.ppn, tax = o.ppn > 0 ? o.tax : null, at = new Date(p.paid_at!).toISOString();
   // Tautan pesanan bisa diteruskan ke orang lain: kontak lengkap hanya untuk pemiliknya dan tim.
   const owner = user?.id === o.user_id || can(await getStaff(), "orders", "finance");
   return (
@@ -30,7 +30,7 @@ export default async function Invoice({ params }: Props) {
         <div className="grid gap-6 sm:grid-cols-3">
           <Party title="Dari" name={company.name} lines={[company.address, company.email, company.phone, company.npwp && `NPWP ${company.npwp}`]} />
           <Party title="Untuk" name={buyer.company || buyer.name} lines={[buyer.company && buyer.name, ...(owner ? [buyer.address, buyer.phone, buyer.email, buyer.npwp && `NPWP/NIK ${buyer.npwp}`] : [])]} />
-          <Facts className="space-y-2 sm:text-right" rows={[["Tanggal pembayaran", tanggal(at)], ["Nomor pesanan", <span key="n" className="font-mono">{o.order_number}</span>], ["Status", <span key="s" className="text-ok">Lunas</span>]]} />
+          <Facts className="space-y-2 sm:text-right" rows={[["Tanggal pembayaran", tanggal(at)], ["Nomor pesanan", <span key="n" className="font-mono">{o.order_number}</span>], ["Status", <span key="s" className="text-ok">Lunas{o.status === "CANCELLED" && ", pesanan dibatalkan"}</span>]]} />
         </div>
         <table className="mt-10 w-full">
           <thead className="border-y border-ink text-left"><tr><th scope="col" className="py-2.5 font-semibold">Keterangan</th><th scope="col" className="px-3 text-right font-semibold">Jumlah</th><th scope="col" className="hidden px-3 text-right font-semibold sm:table-cell">Harga per paket{tax && ", sebelum PPN"}</th><th scope="col" className="text-right font-semibold">Total</th></tr></thead>

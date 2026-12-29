@@ -7,7 +7,7 @@ import { getContent } from "@/lib/cms";
 import { query } from "@/lib/db";
 import { isUuid } from "@/lib/http";
 import { cancelCost } from "@/lib/legal";
-import { approvalOf, eventsOf, findOrder, proofsOf, receiptOf } from "@/lib/orders";
+import { approvalOf, cancelOf, eventsOf, findOrder, proofsOf, receiptOf } from "@/lib/orders";
 import { syncPayments, type Payment } from "@/lib/payments";
 import { getUser, getStaff } from "@/lib/session";
 import { testimonialOf } from "@/lib/testimonials";
@@ -31,6 +31,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const at = STATUSES.indexOf(o.status);
   const dp = Math.ceil(o.total_price / 2);
   const legal = (await approvalOf(id)).terms?.legal, cancel = owner && legal ? cancelCost(legal.fees, o.status, o.total_price, payments.reduce((n, p) => n + p.amount, 0)) : null;
+  const off = o.status === "CANCELLED" ? await cancelOf(id) : null;
   const { documents: company } = await getContent();
   const due = o.status === "PROOF_LOCKED" ? { label: "Bayar DP 50%", amount: dp, note: "Slot mesin baru terkunci setelah DP diterima." } : o.status === "QC_APPROVED" ? { label: "Bayar pelunasan", amount: o.total_price - dp, note: "Barang sudah lolos QC dan dikirim setelah pelunasan." } : null;
   return (
@@ -38,6 +39,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-5">
           {isEditable(o.status) && <Notice tone="warn">Desain belum dikunci. <Link className="font-semibold underline" href={`/studio/canvas/${o.id}`}>Lanjutkan di Studio</Link></Notice>}
+          {off && <Notice tone="warn">Pesanan ini dibatalkan.{owner && off.refund > 0 && (off.refunded_on ? ` ${rupiah(off.refund)} sudah kami kembalikan pada ${tanggal(off.refunded_on)}.` : ` ${rupiah(off.refund)} akan kami kembalikan. Kirim nomor rekening Anda ke ${company.email} bila belum.`)}</Notice>}
           {o.items.map((i) => {
             const p = proofs.find((x) => x.item_id === i.id), a = i.sku.print_area_spec;
             return (
@@ -70,7 +72,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           {!isEditable(o.status) && (
             <ol className="card p-5">
               {PUBLIC_STEPS.map((s) => {
-                const ev = events.findLast((e) => e.status === s), done = STATUSES.indexOf(s) <= at;
+                const ev = events.findLast((e) => e.status === s), done = off ? !!ev : STATUSES.indexOf(s) <= at;
                 return (
                   <li key={s} aria-current={s === o.status ? "step" : undefined} className="relative pb-5 pl-7 last:pb-0 before:absolute before:left-[5px] before:top-3 before:h-full before:w-px before:bg-sand-300 last:before:hidden">
                     <span className={`absolute left-0 top-1.5 size-3 rounded-full ${done ? "bg-ink" : "border-2 border-sand-300 bg-white"}`} />

@@ -19,7 +19,7 @@ export default async function Finance() {
     </section>
   );
   if (!orders.length) return <Shell user={user} title="Finance & invoice"><Empty title="Belum ada tagihan">Tagihan DP muncul di sini setelah Anda mengunci Final Proof.</Empty>{credits}</Shell>;
-  const total = orders.reduce((n, o) => n + o.total_price, 0), done = paid.reduce((n, p) => n + p.amount, 0);
+  const live = orders.filter((o) => o.status !== "CANCELLED"), total = live.reduce((n, o) => n + o.total_price, 0), done = paid.filter((p) => live.some((o) => o.id === p.order_id)).reduce((n, p) => n + p.amount, 0);
   return (
     <Shell user={user} title="Finance & invoice">
       <dl className="mb-5 grid gap-4 md:grid-cols-3">{[["Total tagihan", total, ""], ["Sudah dibayar", done, "text-ok"], ["Sisa", total - done, "text-amber"]].map(([k, v, c]) => <div key={k as string} className="card !rounded-3xl p-5"><dt className="text-sm text-ink-muted">{k}</dt><dd className={`mt-1 font-mono text-2xl font-semibold ${c}`}>{rupiah(v as number)}</dd></div>)}</dl>
@@ -29,9 +29,10 @@ export default async function Finance() {
           <tbody className="divide-y divide-sand-200">
             {orders.flatMap((o) => (["DP", "FINAL"] as const).map((kind) => {
               const p = paid.find((x) => x.order_id === o.id && x.kind === kind), dp = Math.ceil(o.total_price / 2);
+              if (!p && o.status === "CANCELLED") return null;
               return (
                 <tr key={o.id + kind}><td className="td font-mono font-semibold">INV-{o.order_number}-{kind}</td><td className="td">{kind === "DP" ? "DP 50%" : "Pelunasan"}, {o.items.map((i) => i.sku.name).join(" + ")}</td><td className="td whitespace-nowrap font-mono">{rupiah(kind === "DP" ? dp : o.total_price - dp)}{o.ppn > 0 && <span className="block font-sans text-xs text-ink-soft">termasuk PPN</span>}</td>
-                  <td className="td">{p ? `Lunas ${tanggal(new Date(p.paid_at!).toISOString())}` : (kind === "DP" ? o.status === "PROOF_LOCKED" : o.status === "QC_APPROVED") ? "Bisa dibayar" : "Setelah lolos QC"}</td>
+                  <td className="td">{p ? `Lunas ${tanggal(new Date(p.paid_at!).toISOString())}${o.status === "CANCELLED" ? ", pesanan dibatalkan" : ""}` : (kind === "DP" ? o.status === "PROOF_LOCKED" : o.status === "QC_APPROVED") ? "Bisa dibayar" : "Setelah lolos QC"}</td>
                   <td className="td text-right"><Link className="font-semibold text-amber underline underline-offset-4" href={p ? `/invoice/${p.id}` : `/orders/${o.id}`}>{p ? "Invoice" : "Pesanan"}</Link></td></tr>
               );
             }))}

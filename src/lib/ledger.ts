@@ -1,5 +1,5 @@
 import "server-only";
-import { ADVANCE, AI_SALES, CAPITAL, CASH, COGS, COST_DIFF, DOUBLE, PAYABLE, PPH_OUT, SALES, STOCK, STOCK_DIFF, VAT_IN, VAT_OUT, WIP, category, profit, type Balances, type CategoryId, type Flow } from "./accounts.ts";
+import { ADVANCE, AI_SALES, CANCEL_FEE, CAPITAL, CASH, COGS, COST_DIFF, DOUBLE, PAYABLE, PPH_OUT, SALES, STOCK, STOCK_DIFF, VAT_IN, VAT_OUT, WIP, category, profit, type Balances, type CategoryId, type Flow } from "./accounts.ts";
 import { query, tx, type Tx } from "./db.ts";
 import { fillCosts } from "./orders.ts";
 import type { Segment, Status } from "./types.ts";
@@ -31,7 +31,7 @@ export async function syncLedger() {
     }
 
     const moves = await t.query(`SELECT m.id::text AS id, m.kind, m.value, m.order_id, ${day("m.created_at")} AS day, s.name FROM stock_moves m JOIN skus s ON s.id=m.sku_id WHERE m.bill_id IS NULL AND m.value<>0 AND ${fresh("stock", "m.id")} ORDER BY m.id`);
-    for (const m of moves) await post(t, { source: `stock:${m.id}`, date: m.day, memo: `${m.kind === "ORDER" ? "Stok dipakai pesanan" : ["COUNT", "OUT"].includes(m.kind) ? "Koreksi stok" : "Saldo stok"}: ${m.name}`, order: m.order_id }, [[STOCK, m.value], [m.kind === "ORDER" ? WIP : ["COUNT", "OUT"].includes(m.kind) ? STOCK_DIFF : CAPITAL, -m.value]]);
+    for (const m of moves) await post(t, { source: `stock:${m.id}`, date: m.day, memo: `${m.kind === "ORDER" ? (m.value > 0 ? "Stok kembali, pesanan dibatalkan" : "Stok dipakai pesanan") : ["COUNT", "OUT"].includes(m.kind) ? "Koreksi stok" : "Saldo stok"}: ${m.name}`, order: m.order_id }, [[STOCK, m.value], [m.kind === "ORDER" ? WIP : ["COUNT", "OUT"].includes(m.kind) ? STOCK_DIFF : CAPITAL, -m.value]]);
 
     const bills = await t.query<{ id: string; category: CategoryId; date: string; vendor: string; ref: string; note: string; amount: number; ppn: number; pph: number; order_id: string | null; paid_on: string | null; void_on: string | null; got: number | null; back: number | null }>(
       `SELECT b.*, (SELECT SUM(value) FROM stock_moves WHERE bill_id=b.id AND kind='IN') AS got, (SELECT SUM(value) FROM stock_moves WHERE bill_id=b.id AND kind='VOID') AS back FROM bills b
@@ -50,6 +50,15 @@ export async function syncLedger() {
     const sales = await t.query(`SELECT o.id, o.order_number, o.total_price-o.ppn AS total_price, o.total_cost, ${day("MIN(e.created_at)")} AS day FROM order_events e JOIN orders o ON o.id=e.order_id WHERE e.status='DISPATCHED' AND ${fresh("sale", "o.id")} GROUP BY o.id ORDER BY 5, o.id`);
     for (const o of sales) await post(t, { source: `sale:${o.id}`, date: o.day, memo: `Penjualan ${o.order_number}, barang dikirim`, order: o.id }, [[ADVANCE, o.total_price], [SALES, -o.total_price], [COGS, o.total_cost ?? 0], [WIP, -(o.total_cost ?? 0)]]);
 
+    // Uang muka pesanan batal terbagi: biaya yang ditahan dan sisa yang harus dikembalikan. PPN-nya dibalik karena tidak ada penyerahan barang.
+    const cancelled = await t.query(`SELECT o.id, o.order_number, o.cancel_fee AS fee, o.refunded_on AS back, p.paid, p.ppn, (SELECT ${day("MIN(e.created_at)")} FROM order_events e WHERE e.order_id=o.id AND e.status='CANCELLED') AS day
+      FROM orders o JOIN (SELECT order_id, SUM(amount) AS paid, SUM(ppn)::int AS ppn FROM payments WHERE status='PAID' GROUP BY order_id) p ON p.order_id=o.id
+      WHERE o.status='CANCELLED' AND (${fresh("cancel", "o.id")} OR (o.refunded_on IS NOT NULL AND ${fresh("cancelpay", "o.id")}))`);
+    for (const o of cancelled) {
+      await post(t, { source: `cancel:${o.id}`, date: o.day, memo: `Pembatalan ${o.order_number}`, order: o.id }, [[ADVANCE, o.paid - o.ppn], [VAT_OUT, o.ppn], [CANCEL_FEE, -o.fee], [DOUBLE, o.fee - o.paid]]);
+      if (o.back) await post(t, { source: `cancelpay:${o.id}`, date: o.back, memo: `Pengembalian uang ${o.order_number}`, order: o.id, flow: "REFUND" }, [[DOUBLE, o.paid - o.fee], [CASH, o.fee - o.paid]]);
+    }
+
     const closed = await t.query(`SELECT o.id, o.order_number, o.cost_closed_on AS day, (SELECT COALESCE(SUM(l.debit-l.credit),0) FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE e.order_id=o.id AND l.account='${WIP}') AS rest FROM orders o WHERE o.cost_closed_on IS NOT NULL AND ${fresh("close", "o.id")}`);
     for (const o of closed) await post(t, { source: `close:${o.id}`, date: o.day, memo: `Selisih biaya produksi ${o.order_number}`, order: o.id }, [[COST_DIFF, o.rest], [WIP, -o.rest]]);
   });
@@ -67,7 +76,7 @@ export async function balanceSheet(to: string) {
   const net = profit(b).net, current = profit(year).net, at = (a: string) => b[a] ?? 0, vat = at(VAT_IN) + at(VAT_OUT);
   const assets: [string, number][] = [["Kas & bank", at(CASH)], ["Persediaan barang", at(STOCK)], ["Barang dalam proses", wip!.asset], ["PPN lebih bayar", Math.max(0, vat)], ["Peralatan", at("1-2000")], ["Akumulasi penyusutan", at("1-2900")]];
   // Pesanan yang sudah dikirim tetapi nota vendornya belum dicatat: biayanya sudah diakui, jadi masih menjadi kewajiban.
-  const debts: [string, number][] = [["Uang muka pelanggan", -at(ADVANCE)], ["Utang vendor", -at(PAYABLE)], ["Biaya produksi yang notanya belum dicatat", wip!.owed], ["Pembayaran dobel yang harus dikembalikan", -at(DOUBLE)], ["Utang PPN", Math.max(0, -vat)], ["Utang PPh yang dipotong", -at(PPH_OUT)], ["Pinjaman", -at("2-2000")]];
+  const debts: [string, number][] = [["Uang muka pelanggan", -at(ADVANCE)], ["Utang vendor", -at(PAYABLE)], ["Biaya produksi yang notanya belum dicatat", wip!.owed], ["Uang pelanggan yang harus dikembalikan", -at(DOUBLE)], ["Utang PPN", Math.max(0, -vat)], ["Utang PPh yang dipotong", -at(PPH_OUT)], ["Pinjaman", -at("2-2000")]];
   const equity: [string, number][] = [["Modal pemilik", -at(CAPITAL)], ["Prive", -at("3-1100")], ["Laba tahun-tahun sebelumnya", net - current], ["Laba tahun berjalan", current]];
   const total = (r: [string, number][]) => cents(r.reduce((n, [, v]) => n + v, 0));
   return { assets, debts, equity, totals: { assets: total(assets), debts: total(debts), equity: total(equity) }, balanced: total(assets) === cents(total(debts) + total(equity)) };
@@ -92,10 +101,10 @@ export async function monthly(months: string[], to: string) {
   });
 }
 
-export type OrderCost = { id: string; order_number: string; status: Status; segment: Segment; contact_name: string | null; sent: string | null; /** Sebelum PPN. */ total_price: number; total_cost: number; /** Nota vendor dan stok yang sudah dicatat. */ actual: number; cost_closed_on: string | null };
+export type OrderCost = { id: string; order_number: string; status: Status; segment: Segment; contact_name: string | null; sent: string | null; /** Sebelum PPN; pada pesanan batal: biaya pembatalannya. */ total_price: number; total_cost: number; /** Nota vendor dan stok yang sudah dicatat. */ actual: number; cost_closed_on: string | null };
 /** Laba per pesanan. Pesanan yang belum dikirim ikut selama `open`, supaya nota vendornya bisa dicatat lebih awal. */
 export const orderCosts = (where: { from: string; to: string } | { orderId: string } | "OPEN") => query<OrderCost>(
-  `SELECT * FROM (SELECT o.id, o.order_number, o.status, o.segment, o.contact_name, o.total_price-o.ppn AS total_price, COALESCE(o.total_cost,0) AS total_cost, o.cost_closed_on,
+  `SELECT * FROM (SELECT o.id, o.order_number, o.status, o.segment, o.contact_name, COALESCE(o.cancel_fee, o.total_price-o.ppn) AS total_price, CASE WHEN o.cancel_fee IS NULL THEN COALESCE(o.total_cost,0) ELSE 0 END AS total_cost, o.cost_closed_on,
      (SELECT e.date FROM journal_entries e WHERE e.source='sale:'||o.id) AS sent,
      (SELECT COALESCE(SUM(l.debit-l.credit),0) FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE e.order_id=o.id AND l.account='${WIP}' AND e.source NOT LIKE 'sale:%' AND e.source NOT LIKE 'close:%') AS actual
    FROM orders o WHERE o.status NOT IN ('DRAFT','DESIGNING','PROOF_LOCKED')) x WHERE ${where === "OPEN" ? "cost_closed_on IS NULL ORDER BY sent NULLS LAST, order_number" : "orderId" in where ? "id=$1" : "sent BETWEEN $1 AND $2 ORDER BY sent DESC, order_number DESC"}`, where === "OPEN" ? [] : "orderId" in where ? [where.orderId] : [where.from, where.to]);

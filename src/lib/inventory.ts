@@ -71,7 +71,7 @@ export async function saveSku(id: string, raw: unknown) {
     if (!old || old.deleted_at) throw new HttpError(404, "Produk tidak ditemukan atau sudah dihapus.");
     const area = (a: Values) => ["width_mm", "height_mm", "bleed_mm", "min_dpi", "focus_mm"].map((k) => a[k] ?? 0).join();
     if (area(old.print_area_spec) !== area(v.print_area_spec)) {
-      const [{ n } = { n: 0 }] = await t.query<{ n: number }>("SELECT COUNT(DISTINCT o.id)::int AS n FROM orders o JOIN order_items i ON i.order_id=o.id WHERE i.sku_id=$1 AND o.status NOT IN ('DRAFT','DESIGNING','DISPATCHED','DONE')", [id]);
+      const [{ n } = { n: 0 }] = await t.query<{ n: number }>("SELECT COUNT(DISTINCT o.id)::int AS n FROM orders o JOIN order_items i ON i.order_id=o.id WHERE i.sku_id=$1 AND o.status NOT IN ('DRAFT','DESIGNING','DISPATCHED','DONE','CANCELLED')", [id]);
       if (n) throw new HttpError(409, `Area cetak tidak bisa diubah: ${n} pesanan berjalan sudah memakai ukuran lama. Tunggu sampai terkirim, atau duplikat produk ini.`);
     }
     await t.query(`UPDATE skus SET ${COLS.map((k, i) => `${k}=$${i + 2}`).join(",")} WHERE id=$1`, [id, ...params(v)]);
@@ -107,7 +107,7 @@ export async function deleteSku(id: string) {
     // Draf dinaikkan lebih dulu: menunggu klien yang sedang mengunci proof, supaya pesanannya ikut terhitung di bawah.
     await t.query("UPDATE orders SET rev=rev+1 WHERE status IN ('DRAFT','DESIGNING') AND id IN (SELECT order_id FROM order_items WHERE sku_id=$1)", [id]);
     // Pesanan terkunci yang tidak pernah dibayar berhenti menahan setelah 3 hari; startPayment menolak DP-nya sesudah produk dihapus.
-    const [{ n } = { n: 0 }] = await t.query<{ n: number }>(`SELECT COUNT(DISTINCT o.id)::int AS n FROM orders o JOIN order_items i ON i.order_id=o.id WHERE i.sku_id=$1 AND o.status NOT IN ('DRAFT','DESIGNING','DISPATCHED','DONE')
+    const [{ n } = { n: 0 }] = await t.query<{ n: number }>(`SELECT COUNT(DISTINCT o.id)::int AS n FROM orders o JOIN order_items i ON i.order_id=o.id WHERE i.sku_id=$1 AND o.status NOT IN ('DRAFT','DESIGNING','DISPATCHED','DONE','CANCELLED')
       AND (o.status<>'PROOF_LOCKED' OR EXISTS (SELECT 1 FROM order_events e WHERE e.order_id=o.id AND e.created_at > NOW() - INTERVAL '3 days') OR EXISTS (SELECT 1 FROM payments p WHERE p.order_id=o.id AND p.status='PENDING' AND p.created_at > NOW() - INTERVAL '1 day'))`, [id]);
     if (n) throw new HttpError(409, `Masih dipakai ${n} pesanan yang berjalan atau baru dikunci klien. Matikan "Dijual di katalog" dulu, lalu hapus setelah semuanya terkirim.`);
     await t.query("UPDATE skus SET deleted_at=NOW(), is_active=FALSE, stock=NULL WHERE id=$1", [id]);
@@ -154,4 +154,10 @@ export async function takeStock(t: Tx, orderId: string) {
   const rows = await t.query<Sku & { qty: number; order_number: string }>(
     "SELECT s.*, o.qty, o.order_number FROM order_items i JOIN orders o ON o.id=i.order_id JOIN skus s ON s.id=i.sku_id WHERE o.id=$1 AND s.stock IS NOT NULL ORDER BY s.id FOR UPDATE OF s", [orderId]);
   for (const s of rows) await changeStock(t, s.id, -unitsToProduce(s, s.qty), "ORDER", "", { orderId });
+}
+/** Pesanan batal sebelum diproduksi: barang polosnya kembali dengan nilai yang sama seperti saat diambil. */
+export async function returnStock(t: Tx, orderId: string) {
+  const rows = await t.query<{ sku_id: string; n: number; value: number }>(
+    "SELECT m.sku_id, -SUM(m.delta)::int AS n, -SUM(m.value) AS value FROM stock_moves m JOIN skus s ON s.id=m.sku_id WHERE m.order_id=$1 AND s.stock IS NOT NULL GROUP BY m.sku_id HAVING SUM(m.delta)<0 ORDER BY m.sku_id", [orderId]);
+  for (const r of rows) await changeStock(t, r.sku_id, r.n, "ORDER", "Pesanan dibatalkan", { orderId, cost: cents(r.value / r.n) });
 }

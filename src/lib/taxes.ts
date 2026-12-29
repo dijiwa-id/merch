@@ -50,7 +50,7 @@ export async function taxReport(now: string) {
   return { tax, rows: list, open };
 }
 
-export type TaxInvoice = { id: string; gateway_id: string; kind: string; day: string; amount: number; ppn: number; tax: Tax | null; tax_invoice: string | null; name: string | null; npwp: string | null };
+export type TaxInvoice = { id: string; gateway_id: string; kind: string; day: string; amount: number; ppn: number; tax: Tax | null; tax_invoice: string | null; name: string | null; npwp: string | null; /** PPN-nya sudah dibalik di jurnal. */ cancelled: boolean };
 /** Pembayaran yang memuat PPN: satu faktur pajak untuk tiap pembayaran, karena PPN uang muka terutang saat uangnya diterima. */
-export const taxInvoices = (year: string) => query<TaxInvoice>(`SELECT p.id, p.gateway_id, p.kind, (p.paid_at AT TIME ZONE 'Asia/Jakarta')::date AS day, p.amount, p.ppn, o.tax, p.tax_invoice, COALESCE(NULLIF(o.contact_company,''),o.contact_name,u.name) AS name, o.contact_npwp AS npwp
+export const taxInvoices = (year: string) => query<TaxInvoice>(`SELECT p.id, p.gateway_id, p.kind, (p.paid_at AT TIME ZONE 'Asia/Jakarta')::date AS day, p.amount, p.ppn, o.tax, p.tax_invoice, COALESCE(NULLIF(o.contact_company,''),o.contact_name,u.name) AS name, o.contact_npwp AS npwp, o.status='CANCELLED' AS cancelled
   FROM payments p LEFT JOIN orders o ON o.id=p.order_id LEFT JOIN users u ON u.id=p.user_id WHERE p.status='PAID' AND p.ppn>0 AND to_char(p.paid_at AT TIME ZONE 'Asia/Jakarta','YYYY')=$1 ORDER BY p.paid_at DESC, p.id`, [year]);

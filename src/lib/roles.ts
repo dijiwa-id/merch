@@ -4,7 +4,7 @@ export const PERMS = {
   operations: ["Dashboard", "Operasional", "Tenggat, beban mesin, dan stok menipis"],
   tasks: ["Papan kerja", "Papan kerja dan tugas", "Membuat, membagi, dan memindahkan tugas tim"],
   finance: ["Keuangan", "Lihat keuangan dan pajak", "Dashboard keuangan, semua laporan, biaya dan laba pesanan"],
-  "finance:edit": ["Keuangan", "Catat transaksi", "Pembelian, biaya, pengembalian dana, tutup biaya, dan setoran pajak"],
+  "finance:edit": ["Keuangan", "Catat transaksi", "Pembelian, biaya, pembatalan pesanan, pengembalian dana, tutup biaya, dan setoran pajak"],
   orders: ["Pesanan", "Semua pesanan", "Daftar, detail, kontak, dan pembayaran"],
   production: ["Pesanan", "Antrean mesin dan preflight", "Meloloskan berkas sampai produksi"],
   qc: ["Pesanan", "QC dan pengiriman", "Foto QC, nomor resi, dan alamat kirim"],

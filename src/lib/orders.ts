@@ -5,13 +5,13 @@ import { cache } from "react";
 import { suited } from "./concepts.ts";
 import { query, tx, type Tx } from "./db.ts";
 import { HttpError, date, design as parseDesign, int, oneOf, text, uuid } from "./http.ts";
-import { takeStock } from "./inventory.ts";
-import type { Legal } from "./legal.ts";
+import { returnStock, takeStock } from "./inventory.ts";
+import { cancelCost, type Legal } from "./legal.ts";
 import { PASS_SCORE, adapt, preflight } from "./preflight.ts";
 import { addDays, earliestDate, inStock, quote, today, unitsToProduce, type Capacity, type Line } from "./pricing.ts";
 import { getTax, savedTax } from "./taxes.ts";
 import { addressLine, type Shipping } from "./shipping.ts";
-import { isEditable, type Design, type Order, type Packaging, type PublicSku, type Receipt, type Sku, type Status, type Technique } from "./types.ts";
+import { STATUSES, isEditable, type Design, type Order, type Packaging, type PublicSku, type Receipt, type Sku, type Status, type Technique } from "./types.ts";
 
 export const publicSku = ({ base_hpp: _b, margin_pct: _m, publish_price: _p, vendor: _v, avg_cost: _a, reject_buffer_pct: _r, stock: _s, min_stock: _n, deleted_at: _d, techniques, sizes, ...s }: Sku): PublicSku =>
   ({ ...s, soldOut: !inStock({ ...s, reject_buffer_pct: _r, stock: _s } as Sku, s.moq), techniques: techniques.map((t) => t.code), sizes: sizes.map((x) => x.label) });
@@ -254,6 +254,38 @@ export async function opsAdvance(id: string, b: { to: unknown; note?: unknown; t
     await move(t, id, o.status, to, note || null, b.fileId ?? null, b.by ?? null);
     return to;
   });
+}
+
+const PAID = "(SELECT COALESCE(SUM(amount),0) FROM payments p WHERE p.order_id=o.id AND p.status='PAID')";
+export const canCancel = (s: Status) => STATUSES.indexOf(s) >= STATUSES.indexOf("PROOF_LOCKED") && STATUSES.indexOf(s) < STATUSES.indexOf("DISPATCHED");
+/** `max` = biaya paling banyak menurut ketentuan yang disetujui pelanggan; pesanan tanpa ketentuan tertulis dikembalikan penuh. */
+export async function cancelOf(id: string, t: Tx = { query }) {
+  const [o] = await t.query<{ status: Status; total_price: number; terms: Agreed | null; paid: number; fee: number | null; refunded_on: string | null }>(`SELECT o.status, o.total_price, o.terms, o.cancel_fee AS fee, o.refunded_on, ${PAID} AS paid FROM orders o WHERE o.id=$1`, [uuid(id)]);
+  if (!o) throw new HttpError(404, "Pesanan tidak ditemukan.");
+  const fees = o.terms?.legal?.fees;
+  return { status: o.status, paid: o.paid, max: (fees && cancelCost(fees, o.status, o.total_price, o.paid)?.fee) ?? 0, fee: o.fee, refund: o.paid - (o.fee ?? 0), refunded_on: o.refunded_on };
+}
+/** Membatalkan sebelum barang dikirim. Uang yang telanjur masuk sesudahnya tercatat EXTRA dan dikembalikan penuh. */
+export async function cancelOrder(id: string, b: { status: unknown; fee: unknown; note: unknown; by?: string }) {
+  const note = text(b.note, 300, "Alasan", 5);
+  await tx(async (t) => {
+    await t.query("SELECT 1 FROM orders WHERE id=$1 FOR UPDATE", [uuid(id)]);
+    const c = await cancelOf(id, t);
+    if (!canCancel(c.status)) throw new HttpError(409, "Pesanan hanya bisa dibatalkan setelah proof dikunci dan sebelum barang dikirim.");
+    if (c.status !== b.status) throw new HttpError(409, "Status pesanan sudah berubah. Muat ulang halaman, lalu periksa lagi biayanya.");
+    const fee = int(b.fee, 0, c.max, "Biaya pembatalan");
+    // Tanpa DP belum ada biaya produksi, jadi tidak ada yang perlu ditutup belakangan.
+    await t.query("UPDATE orders SET cancel_fee=$2, cost_closed_on=$3 WHERE id=$1", [id, fee, c.status === "PROOF_LOCKED" ? today() : null]);
+    if (c.status === "DP_PAID" || c.status === "PREFLIGHT") await returnStock(t, id);
+    await move(t, id, c.status, "CANCELLED", note, null, b.by ?? null);
+  });
+}
+export type Refund = { id: string; order_number: string; contact_name: string; contact_phone: string; amount: number };
+/** Pesanan batal yang uangnya belum dikembalikan. */
+export const refundsDue = () => query<Refund>(`SELECT * FROM (SELECT o.id, o.order_number, o.contact_name, o.contact_phone, ${PAID}-o.cancel_fee AS amount FROM orders o WHERE o.status='CANCELLED' AND o.refunded_on IS NULL) x WHERE amount>0 ORDER BY order_number`);
+export async function markRefunded(id: string) {
+  const rows = await query(`UPDATE orders o SET refunded_on=$2 WHERE o.id=$1 AND o.status='CANCELLED' AND o.refunded_on IS NULL AND ${PAID}>o.cancel_fee RETURNING o.id`, [uuid(id), today()]);
+  if (!rows.length) throw new HttpError(409, "Tidak ada pengembalian yang menunggu untuk pesanan ini.");
 }
 
 /** Penerimaan bisa dikonfirmasi sekali, sejak barang dikirim, juga kalau tim lebih dulu menandainya selesai. */

@@ -74,10 +74,10 @@ ok(await me("files", "POST", svg), 415);
 
 const page = async (jar, path) => (await fetch(base + path, { headers: { cookie: Object.entries(jar ?? {}).map(([k, v]) => `${k}=${v}`).join("; ") } })).text();
 const version = (await page(me.jar, `/studio/proof/${id}`)).match(/name="version" value="([0-9A-F]{10})"/)[1];
-const proof = (over = {}) => {
+const proof = (over = {}, at = view) => {
   const f = new FormData();
-  for (const [k, v] of Object.entries({ rev: view.order.rev, total: view.total, spelling: "yes", color: "yes", terms: "yes", version, name: "Raka", phone: "0812 0000 0000", street: "Jl. Contoh No. 1", district: "Coblong", city: "Bandung", province: "Jawa Barat", postal: "40132", landmark: "", map: "-6.8915, 107.6107", ...over })) f.set(k, String(v));
-  for (const i of view.order.items) {
+  for (const [k, v] of Object.entries({ rev: at.order.rev, total: at.total, spelling: "yes", color: "yes", terms: "yes", version, name: "Raka", phone: "0812 0000 0000", street: "Jl. Contoh No. 1", district: "Coblong", city: "Bandung", province: "Jawa Barat", postal: "40132", landmark: "", map: "-6.8915, 107.6107", ...over })) f.set(k, String(v));
+  for (const i of at.order.items) {
     const a = i.sku.print_area_spec, px = (mm) => Math.round(((mm + 2 * a.bleed_mm) / 25.4) * a.min_dpi);
     f.set(`print-${i.id}`, png(over.small ? 10 : px(a.width_mm), px(a.height_mm)), "p.png");
     f.set(`mockup-${i.id}`, png(400, 400), "m.png");
@@ -136,6 +136,25 @@ const kisah = ok(await cerita(me)).id;
 ok(await thief(`orders/${id}/reorder`), 404);
 const again = ok(await me(`orders/${id}/reorder`)).id;
 assert.notEqual(again, id);
+// Pembatalan: hanya bagian keuangan, uang yang dikembalikan dicatat sekali, dan pesanannya berhenti.
+{
+  const admin = client(), batal = ok(await me(`orders/${id}/reorder`)).id, v = ok(await me(`orders/${batal}`, "PATCH", {})), isi = { status: "PROOF_LOCKED", fee: 0, note: "Uji pembatalan" };
+  ok(await admin("ops/login", "POST", { password: process.env.ADMIN_PASSWORD || process.env.OPS_PASSWORD }));
+  ok(await me(`ops/orders/${batal}/cancel`, "POST", isi), 401); if (process.env.ADMIN_PASSWORD) ok(await ops(`ops/orders/${batal}/cancel`, "POST", isi), 403);
+  ok(await admin(`ops/orders/${batal}/cancel`, "POST", isi), 409); // belum dikunci
+  ok(await me(`orders/${batal}/lock-proof`, "POST", proof({}, v)));
+  ok(await me(`payments/${ok(await me(`orders/${batal}/pay`)).url.split("/").pop()}/simulate`));
+  assert.ok((await page(admin.jar, `/ops/orders/${batal}`)).includes("Batalkan pesanan") && !(await page(ops.jar, `/ops/orders/${batal}`)).includes("Batalkan pesanan"), "formulir batal hanya untuk keuangan");
+  ok(await admin(`ops/orders/${batal}/cancel`, "POST", isi), 409); // layar basi: DP sudah masuk
+  ok(await admin(`ops/orders/${batal}/cancel`, "POST", { ...isi, status: "DP_PAID", fee: v.total }), 400);
+  ok(await admin(`ops/orders/${batal}/cancel`, "POST", { ...isi, status: "DP_PAID" }));
+  ok(await me(`orders/${batal}/pay`), 409);
+  assert.ok((await page(me.jar, `/orders/${batal}`)).includes("akan kami kembalikan") && !(await page(null, `/orders/${batal}`)).includes("akan kami kembalikan"), "jumlah pengembalian hanya untuk pemesan");
+  assert.ok((await page(admin.jar, "/ops/overview/finance")).includes(v.order.order_number), "pengembalian muncul di dashboard");
+  ok(await me(`ops/orders/${batal}/refunded`), 401);
+  ok(await admin(`ops/orders/${batal}/refunded`)); ok(await admin(`ops/orders/${batal}/refunded`), 409);
+  for (const p of ["/orders", "/finance"]) assert.ok((await page(me.jar, p)).includes(v.order.order_number), p);
+}
 // Akun: pesanan bisa dibuka dari perangkat lain, dan sesi lama mati setelah keluar atau ganti kata sandi.
 const hp = client(), cek = (c, status) => c(`orders/${again}`, "PATCH", { qty: 210 }).then((r) => ok(r, status));
 ok(await thief("profile", "PUT", who), 409); // email sudah terdaftar

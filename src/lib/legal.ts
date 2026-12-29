@@ -9,8 +9,8 @@ export type Legal = { title: string; intro: string; effective: string; fees: Fee
 export function cancelCost(fees: Fees, status: Status, total: number, paid: number) {
   const stage = status === "QC_APPROVED" || status === "FINAL_PAID" ? "PRODUCTION" : status;
   if (!paid || (stage !== "DP_PAID" && stage !== "PREFLIGHT" && stage !== "PRODUCTION")) return null;
-  const percent = fees[stage], fee = Math.floor((total * percent) / 100);
-  return { percent, fee, refund: Math.max(0, paid - fee) };
+  const percent = fees[stage], fee = Math.min(paid, Math.floor((total * percent) / 100));
+  return { percent, fee, refund: paid - fee };
 }
 
 export const LEGAL: Legal = {

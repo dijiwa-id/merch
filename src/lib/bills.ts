@@ -78,6 +78,6 @@ export async function updateBill(id: string, b: Record<string, unknown>) {
 
 /** Semua tagihan vendor pesanan ini sudah masuk: sisa di barang dalam proses menjadi selisih biaya produksi. */
 export async function closeCost(orderId: string) {
-  const [o] = await query("UPDATE orders SET cost_closed_on=$2 WHERE id=$1 AND status IN ('DISPATCHED','DONE') AND cost_closed_on IS NULL RETURNING id", [uuid(orderId), today()]);
-  if (!o) throw new HttpError(409, "Biaya hanya bisa ditutup sekali, setelah pesanan dikirim.");
+  const [o] = await query("UPDATE orders SET cost_closed_on=$2 WHERE id=$1 AND status IN ('DISPATCHED','DONE','CANCELLED') AND cost_closed_on IS NULL RETURNING id", [uuid(orderId), today()]);
+  if (!o) throw new HttpError(409, "Biaya hanya bisa ditutup sekali, setelah pesanan dikirim atau dibatalkan.");
 }

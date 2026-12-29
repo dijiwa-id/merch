@@ -19,7 +19,7 @@ export default async function Operations({ searchParams }: { searchParams: Promi
      FROM orders o JOIN order_events e ON e.order_id=o.id GROUP BY o.id) x WHERE sent BETWEEN $1 AND $2`, [r.from, r.to]).then((x) => x[0]!);
   const [counts, urgent, low, { capacity }, sent, before] = await Promise.all([
     query<{ status: Status; n: number }>("SELECT status, COUNT(*)::int AS n FROM orders GROUP BY status"),
-    query<{ id: string; order_number: string; status: Status; target_date: string; contact_name: string }>("SELECT id, order_number, status, target_date, contact_name FROM orders WHERE status NOT IN ('DRAFT','DESIGNING','DISPATCHED','DONE') AND target_date <= $1 ORDER BY target_date LIMIT 50", [addDays(now, 7)]),
+    query<{ id: string; order_number: string; status: Status; target_date: string; contact_name: string }>("SELECT id, order_number, status, target_date, contact_name FROM orders WHERE status NOT IN ('DRAFT','DESIGNING','DISPATCHED','DONE','CANCELLED') AND target_date <= $1 ORDER BY target_date LIMIT 50", [addDays(now, 7)]),
     query<{ id: string; name: string; stock: number; vendor: string }>("SELECT id, name, stock, vendor FROM skus WHERE is_active AND (stock <= min_stock OR stock < moq) ORDER BY stock, name"),
     catalog(), speed(p), speed(p.before)]);
   const count = (s: Status) => counts.find((c) => c.status === s)?.n ?? 0, running = STATUSES.slice(3, -2).reduce((n, s) => n + count(s), 0);

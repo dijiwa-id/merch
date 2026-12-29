@@ -23,6 +23,7 @@ const queue = (t: Tx) => t.query("SELECT pg_advisory_xact_lock(7302)");
 /** Hanya maju: kartu yang sudah dipindah tim lebih jauh tidak ditarik mundur. */
 export async function followOrder(t: Tx, orderId: string, status: Status) {
   await queue(t);
+  if (status === "CANCELLED") return void (await t.query("UPDATE tasks SET archived=TRUE, rev=rev+1 WHERE order_id=$1 AND auto_key IS NOT NULL AND status<>'DONE' AND NOT archived", [orderId]));
   const at = STATUSES.indexOf(status), reached = (k: "start" | "end") => PLAN.filter((p) => STATUSES.indexOf(p[k]) <= at).map((p) => p.key);
   await t.query("UPDATE tasks SET status='DONE', done_at=NOW(), rev=rev+1 WHERE order_id=$1 AND auto_key = ANY($2) AND status<>'DONE'", [orderId, reached("end")]);
   await t.query("UPDATE tasks SET status='DOING', rev=rev+1 WHERE order_id=$1 AND auto_key = ANY($2) AND status='TODO'", [orderId, reached("start")]);
@@ -99,5 +100,5 @@ export const orderFlow = () => query<FlowCard>(
     (SELECT STRING_AGG(k.name, ', ') FROM order_items i JOIN skus k ON k.id=i.sku_id WHERE i.order_id=o.id) AS items,
     (SELECT COUNT(*)::int FROM tasks t WHERE t.order_id=o.id AND NOT t.archived) AS tasks, (SELECT COUNT(*)::int FROM tasks t WHERE t.order_id=o.id AND NOT t.archived AND t.status='DONE') AS done,
     (SELECT STRING_AGG(DISTINCT s.name, ', ') FROM tasks t JOIN staff s ON s.id=t.assignee_id WHERE t.order_id=o.id AND NOT t.archived AND t.status<>'DONE') AS people
-   FROM orders o JOIN users u ON u.id=o.user_id WHERE (o.status<>'DRAFT' AND o.status<>'DESIGNING' OR (o.status='DESIGNING' AND u.name IS NOT NULL))
+   FROM orders o JOIN users u ON u.id=o.user_id WHERE (o.status NOT IN ('DRAFT','DESIGNING','CANCELLED') OR (o.status='DESIGNING' AND u.name IS NOT NULL))
     AND (o.status<>'DONE' OR EXISTS (SELECT 1 FROM order_events e WHERE e.order_id=o.id AND e.status='DONE' AND e.created_at > NOW() - INTERVAL '14 days')) ORDER BY o.target_date LIMIT 500`);

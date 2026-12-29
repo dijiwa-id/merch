@@ -4,14 +4,14 @@ export const SEGMENT_NAME: Record<Segment, string> = { WEDDING: "Pernikahan", CO
 /** Bagan akun. Angka pertama menentukan kelompok: 1 aset, 2 kewajiban, 3 modal, 4 pendapatan, 5 HPP, 6 biaya usaha, 7 pajak. */
 export const ACCOUNTS: Record<string, string> = {
   "1-1000": "Kas & bank", "1-1200": "Persediaan barang", "1-1300": "Barang dalam proses", "1-1400": "PPN masukan", "1-2000": "Peralatan", "1-2900": "Akumulasi penyusutan",
-  "2-1000": "Uang muka pelanggan", "2-1100": "Utang vendor", "2-1200": "Pembayaran dobel yang harus dikembalikan", "2-1300": "PPN keluaran", "2-1400": "PPh yang dipotong dari pihak lain", "2-2000": "Pinjaman",
+  "2-1000": "Uang muka pelanggan", "2-1100": "Utang vendor", "2-1200": "Uang pelanggan yang harus dikembalikan", "2-1300": "PPN keluaran", "2-1400": "PPh yang dipotong dari pihak lain", "2-2000": "Pinjaman",
   "3-1000": "Modal pemilik", "3-1100": "Prive (penarikan pemilik)",
-  "4-1000": "Penjualan", "4-1100": "Penjualan kredit AI", "4-1900": "Pendapatan lain",
+  "4-1000": "Penjualan", "4-1100": "Penjualan kredit AI", "4-1200": "Biaya pembatalan dari pelanggan", "4-1900": "Pendapatan lain",
   "5-1000": "HPP pesanan (biaya standar)", "5-1100": "Selisih persediaan", "5-1200": "Selisih biaya produksi", "5-1300": "Bahan & kemasan borongan",
   "6-1000": "Gaji & upah", "6-1100": "Sewa, listrik, internet", "6-1200": "Pemasaran", "6-1300": "Ongkos kirim", "6-1400": "Biaya payment gateway", "6-1500": "Perangkat lunak & AI", "6-1600": "Perawatan alat", "6-1800": "Bunga & administrasi bank", "6-1900": "Penyusutan", "6-2000": "Biaya lain",
   "7-1000": "Pajak penghasilan & lainnya",
 };
-export const CASH = "1-1000", STOCK = "1-1200", WIP = "1-1300", ADVANCE = "2-1000", PAYABLE = "2-1100", DOUBLE = "2-1200", VAT_IN = "1-1400", VAT_OUT = "2-1300", PPH_OUT = "2-1400", CAPITAL = "3-1000", SALES = "4-1000", AI_SALES = "4-1100", COGS = "5-1000", STOCK_DIFF = "5-1100", COST_DIFF = "5-1200";
+export const CASH = "1-1000", STOCK = "1-1200", WIP = "1-1300", ADVANCE = "2-1000", PAYABLE = "2-1100", DOUBLE = "2-1200", VAT_IN = "1-1400", VAT_OUT = "2-1300", PPH_OUT = "2-1400", CAPITAL = "3-1000", SALES = "4-1000", AI_SALES = "4-1100", CANCEL_FEE = "4-1200", COGS = "5-1000", STOCK_DIFF = "5-1100", COST_DIFF = "5-1200";
 
 export const FLOWS = { CUSTOMER: "Penerimaan dari pelanggan", REFUND: "Pengembalian ke pelanggan", INCOME: "Pendapatan lain", VENDOR: "Pembayaran vendor & bahan", EXPENSE: "Pembayaran biaya usaha", TAX: "Pembayaran pajak", INVEST: "Pembelian peralatan", LOAN: "Pinjaman (bersih)", OWNER: "Setoran & penarikan pemilik" } as const;
 export type Flow = keyof typeof FLOWS;

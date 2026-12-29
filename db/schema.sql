@@ -393,3 +393,7 @@ CREATE TABLE IF NOT EXISTS task_comments (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS task_comments_task ON task_comments(task_id, id);
+
+-- Pembatalan (status CANCELLED). cancel_fee = biaya yang ditahan; sisa pembayarannya harus dikembalikan, dan refunded_on terisi sesudahnya.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS cancel_fee NUMERIC(14,2);
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS refunded_on DATE;

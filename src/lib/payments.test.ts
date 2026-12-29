@@ -18,6 +18,7 @@ process.env.N8N_WEBHOOK_URL = "";
 
 const { query } = await import("./db.ts");
 const { applyNotification, buyCredits, startPayment, syncPayments } = await import("./payments.ts");
+const { cancelOrder } = await import("./orders.ts");
 
 const signed = (order_id: string, amount: number, transaction_status: string) => {
   const gross_amount = amount.toFixed(2);
@@ -63,6 +64,16 @@ test("DP ditolak kalau tanggalnya sudah tidak terkejar atau stoknya habis; pelun
     await query("UPDATE orders SET status='QC_APPROVED', target_date='2020-01-01' WHERE id=$1", [o.id]);
     assert.match(await startPayment(o.id, "https://x"), /FINAL/);
   } finally { await stock(null); }
+});
+
+test("DP yang masuk setelah pesanan dibatalkan tidak menghidupkannya, dan dicatat untuk dikembalikan", async () => {
+  const o = await order();
+  await startPayment(o.id, "https://x");
+  await cancelOrder(o.id, { status: "PROOF_LOCKED", fee: 0, note: "Uji batal" });
+  assert.equal(await applyNotification(signed(o.dp, 501, "settlement")), null);
+  assert.equal(await o.status(), "CANCELLED");
+  assert.deepEqual(await o.bills(), { [o.dp]: "EXTRA" });
+  await assert.rejects(startPayment(o.id, "https://x"), /Belum ada tagihan/);
 });
 
 test("notifikasi yang hilang tertangkap saat status ditanyakan", async () => {

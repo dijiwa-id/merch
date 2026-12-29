@@ -16,7 +16,7 @@ export default async function Orders() {
   const user = await userPage("/orders");
   const orders = await listOrders({ userId: user.id });
   if (!orders.length) return <Shell user={user} title="Pesanan saya"><Empty title="Belum ada pesanan">Tentukan budget dan jumlah, lalu rancang souvenir pertama Anda. Pesanan tersimpan di akun Anda.</Empty></Shell>;
-  const active = orders.filter((o) => !["DRAFT", "DESIGNING", "DONE"].includes(o.status));
+  const active = orders.filter((o) => !["DRAFT", "DESIGNING", "DONE", "CANCELLED"].includes(o.status));
   const updates = await query<{ order_id: string; at: Date }>("SELECT order_id, MAX(created_at) AS at FROM order_events WHERE order_id = ANY($1) GROUP BY order_id", [active.map((o) => o.id)]);
   return (
     <Shell user={user} title="Pesanan saya">

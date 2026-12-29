@@ -7,6 +7,7 @@ import { balances, monthly, orderCosts, syncLedger } from "@/lib/ledger";
 import { today } from "@/lib/pricing";
 import { taxReport } from "@/lib/taxes";
 import { can } from "@/lib/roles";
+import { refundsDue } from "@/lib/orders";
 import { staffPage } from "@/lib/session";
 import { SEGMENTS, rupiah } from "@/lib/types";
 
@@ -18,18 +19,18 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   const now = today(), p = periodOf(await searchParams, now), months = lastMonths(now, 6);
   const counts = (r: { from: string; to: string }) => query<{ customers: number; deals: number; worth: number }>(
     `SELECT (SELECT COUNT(*)::int FROM users WHERE ${day("consent_at")} BETWEEN $1 AND $2) AS customers, COUNT(*)::int AS deals, COALESCE(SUM(total_price-ppn),0) AS worth
-     FROM orders WHERE id IN (SELECT order_id FROM order_events WHERE status='DP_PAID' AND ${day("created_at")} BETWEEN $1 AND $2)`, [r.from, r.to]).then((x) => x[0]!);
-  const [cur, was, all, trend, sold, top, deals, dealsWas, [todo], { open: taxes }] = await Promise.all([
+     FROM orders WHERE id IN (SELECT order_id FROM order_events WHERE status='DP_PAID' AND ${day("created_at")} BETWEEN $1 AND $2) AND status<>'CANCELLED'`, [r.from, r.to]).then((x) => x[0]!);
+  const [cur, was, all, trend, sold, top, deals, dealsWas, refunds, [todo], { open: taxes }] = await Promise.all([
     balances(p.from, p.to), balances(p.before.from, p.before.to), balances(null, now), monthly(months, now), orderCosts(p),
     query<{ name: string; n: number; orders: number }>(`SELECT s.name, SUM(o.qty)::int AS n, COUNT(DISTINCT o.id)::int AS orders FROM order_items i JOIN orders o ON o.id=i.order_id JOIN skus s ON s.id=i.sku_id
-      WHERE o.id IN (SELECT order_id FROM order_events WHERE status='DP_PAID' AND ${day("created_at")} BETWEEN $1 AND $2) GROUP BY s.id ORDER BY n DESC, s.name LIMIT 6`, [p.from, p.to]),
-    counts(p), counts(p.before),
+      WHERE o.id IN (SELECT order_id FROM order_events WHERE status='DP_PAID' AND ${day("created_at")} BETWEEN $1 AND $2) AND o.status<>'CANCELLED' GROUP BY s.id ORDER BY n DESC, s.name LIMIT 6`, [p.from, p.to]),
+    counts(p), counts(p.before), refundsDue(),
     query<{ extra: number; due: number; low: number; late: number; tasks: number }>(`SELECT (SELECT COUNT(*)::int FROM payments WHERE status='EXTRA') AS extra, (SELECT COUNT(*)::int FROM bills WHERE paid_on IS NULL AND void_on IS NULL AND due_date <= $1::date + 7) AS due,
-      (SELECT COUNT(*)::int FROM skus WHERE is_active AND (stock <= min_stock OR stock < moq)) AS low, (SELECT COUNT(*)::int FROM orders WHERE status NOT IN ('DRAFT','DESIGNING','PROOF_LOCKED','DISPATCHED','DONE') AND target_date < $1::date) AS late, (SELECT COUNT(*)::int FROM tasks WHERE NOT archived AND status<>'DONE' AND due_date < $1::date) AS tasks`, [now]),
+      (SELECT COUNT(*)::int FROM skus WHERE is_active AND (stock <= min_stock OR stock < moq)) AS low, (SELECT COUNT(*)::int FROM orders WHERE status NOT IN ('DRAFT','DESIGNING','PROOF_LOCKED','DISPATCHED','DONE','CANCELLED') AND target_date < $1::date) AS late, (SELECT COUNT(*)::int FROM tasks WHERE NOT archived AND status<>'DONE' AND due_date < $1::date) AS tasks`, [now]),
     taxReport(now),
   ]);
   const a = profit(cur), b = profit(was);
-  const tasks = ([[todo!.late, "pesanan melewati tanggal tiba", "/ops/overview/operations", "operations"], [todo!.tasks, "tugas tim lewat tenggat", "/ops/board?late=1", "tasks"], [todo!.extra, "pembayaran dobel harus dikembalikan", "/ops/overview/finance", "finance"], [todo!.due, "utang vendor jatuh tempo dalam 7 hari", "/ops/overview/finance", "finance"], [taxes.length, "setoran pajak belum dicatat", "/ops/finance/pajak", "finance"], [todo!.low, "produk stoknya menipis", "/ops/overview/operations", "operations"]] as const).filter(([n, , , p]) => n && can(me, p));
+  const tasks = ([[todo!.late, "pesanan melewati tanggal tiba", "/ops/overview/operations", "operations"], [todo!.tasks, "tugas tim lewat tenggat", "/ops/board?late=1", "tasks"], [todo!.extra + refunds.length, "pengembalian uang ke pelanggan", "/ops/overview/finance", "finance"], [todo!.due, "utang vendor jatuh tempo dalam 7 hari", "/ops/overview/finance", "finance"], [taxes.length, "setoran pajak belum dicatat", "/ops/finance/pajak", "finance"], [todo!.low, "produk stoknya menipis", "/ops/overview/operations", "operations"]] as const).filter(([n, , , p]) => n && can(me, p));
   return (
     <Shell title="Dashboard" staff={me} meta={`Ringkasan bisnis, ${range(p)}.`}>
       <DashTabs me={me} current="/ops/overview" />

@@ -33,11 +33,13 @@ export const thumbOf = (s: Pick<Sku, "model" | "image">) => s.image ?? asset(`/t
 export const modelOf = (s: Pick<Sku, "model" | "model_file">) => s.model_file ?? asset(`/models/${s.model}.glb`);
 export type Packaging = { code: string; name: string; hpp: number };
 
-export const STATUSES = ["DRAFT", "DESIGNING", "PROOF_LOCKED", "DP_PAID", "PREFLIGHT", "PRODUCTION", "QC_APPROVED", "FINAL_PAID", "DISPATCHED", "DONE"] as const;
-export type Status = (typeof STATUSES)[number];
+const FLOW = ["DRAFT", "DESIGNING", "PROOF_LOCKED", "DP_PAID", "PREFLIGHT", "PRODUCTION", "QC_APPROVED", "FINAL_PAID", "DISPATCHED", "DONE"] as const;
+/** CANCELLED bukan tahap: tidak ada di STATUSES, jadi urutannya (indexOf) -1. */
+export type Status = (typeof FLOW)[number] | "CANCELLED";
+export const STATUSES: readonly Status[] = FLOW;
 export const STATUS_LABEL: Record<Status, string> = {
   DRAFT: "Draft", DESIGNING: "Tahap desain", PROOF_LOCKED: "Menunggu DP", DP_PAID: "Slot terkunci", PREFLIGHT: "Pemeriksaan file",
-  PRODUCTION: "Produksi", QC_APPROVED: "Lolos QC, menunggu pelunasan", FINAL_PAID: "Lunas, siap kirim", DISPATCHED: "Dikirim", DONE: "Selesai",
+  PRODUCTION: "Produksi", QC_APPROVED: "Lolos QC, menunggu pelunasan", FINAL_PAID: "Lunas, siap kirim", DISPATCHED: "Dikirim", DONE: "Selesai", CANCELLED: "Dibatalkan",
 };
 export const isEditable = (s: Status) => s === "DRAFT" || s === "DESIGNING";
 
