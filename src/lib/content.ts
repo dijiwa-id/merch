@@ -76,7 +76,7 @@ export const DEFAULTS = {
       { title: "Kunci proof, bayar DP", text: "Setelah ejaan disetujui dan DP 50% masuk, slot mesin Anda aman." }, { title: "Pantau sampai tiba", text: "Foto QC dan nomor resi muncul di halaman pesanan. Pelunasan setelah lolos QC." },
     ],
   },
-  cta: { title: "Mulai dari budget Anda, selesai dengan souvenir yang disimpan.", image: "/photos/banner.webp", button: "Mulai pesan", href: "/onboarding" },
+  cta: { title: "Mulai dari budget Anda. Desain sendiri atau dibantu AI, jadilah souvenir yang ingin terus disimpan.", image: "/photos/banner.webp", button: "Mulai rancang", href: "/onboarding" },
   testimonials: { title: "Cerita dari pelanggan kami" },
   gallery: {
     title: "Inspirasi paket hadiah", text: "Geser untuk melihat isi tiap kotak, lalu rancang versi Anda sendiri.", button: "Rancang paket Anda", autoplay: true, items: [

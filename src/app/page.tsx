@@ -54,7 +54,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
       <div className="p-2.5">
         <section className="relative isolate flex min-h-96 flex-col justify-between gap-10 overflow-hidden rounded-3xl bg-ink p-7 text-white sm:rounded-[32px] sm:p-14">
           <img src={cta.image} alt="" loading="lazy" className="-z-10 max-w-none object-cover object-right max-xl:-mx-7 max-xl:-mt-7 max-xl:aspect-[1.95] max-xl:w-[calc(100%+3.5rem)] sm:max-xl:-mx-14 sm:max-xl:-mt-14 sm:max-xl:w-[calc(100%+7rem)] xl:absolute xl:inset-0 xl:size-full" />
-          <h2 className="max-w-xl font-serif text-5xl font-semibold leading-[1.02] text-balance">{cta.title}</h2>
+          <h2 className="max-w-lg font-serif text-4xl font-semibold leading-[1.02] text-balance sm:text-[2.75rem]">{cta.title}</h2>
           <Link href={cta.href} className="btn self-start !bg-white !px-7 !text-ink hover:!bg-sand-200">{cta.button}</Link>
         </section>
       </div>
